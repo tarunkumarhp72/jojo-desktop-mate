@@ -1,0 +1,48 @@
+{
+  "name": "jojo-desktop-mate",
+  "version": "1.0.0",
+  "description": "jojo-desktop-mate - Your Personal 3D Health Companion",
+  "main": "./out/main/index.js",
+  "author": "jojo-desktop-mate",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "postinstall": "electron-builder install-app-deps",
+    "dist:win": "npm run build && electron-builder --win --config electron-builder.yml",
+    "preview:web": "vite --config vite.web-preview.config.ts",
+    "build:avatar": "node scripts/build-avatar.mjs",
+    "build:avatar:blender": "blender -b -P scripts/blender/build_full_animations.py",
+    "build:avatar:girl": "blender -b -P scripts/blender/build_full_animations.py",
+    "build:avatar:boy": "blender -b -P scripts/blender/build_boy_animations.py"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.3.0",
+    "better-sqlite3": "^13.2.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.180.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^5.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0",
+    "vite": "^7.1.0"
+  }
+}

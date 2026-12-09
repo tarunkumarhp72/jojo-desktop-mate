@@ -1,0 +1,90 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { IPC } from '@shared/ipc'
+import type {
+  AppSettings,
+  AvatarState,
+  Corner,
+  EngineStatus,
+  ModelInfo,
+  PixelmateApi,
+  Reminder,
+  ReminderAction,
+  ReminderFire,
+  ReminderId,
+  SizePreset,
+  Stats
+} from '@shared/types'
+
+function subscribe<T>(channel: string) {
+  return (callback: (payload: T) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: T): void => callback(payload)
+    ipcRenderer.on(channel, listener)
+    return () => {
+      ipcRenderer.removeListener(channel, listener)
+    }
+  }
+}
+
+const api: PixelmateApi = {
+  app: {
+    version: () => ipcRenderer.invoke(IPC.appVersion),
+    platform: process.platform,
+    quit: () => ipcRenderer.send(IPC.appQuit),
+    openSettings: () => ipcRenderer.send(IPC.appOpenSettings),
+    showAvatar: () => ipcRenderer.send(IPC.windowShow),
+    hideAvatar: () => ipcRenderer.send(IPC.windowHide),
+    reload: () => ipcRenderer.send(IPC.appReload)
+  },
+  settings: {
+    get: () => ipcRenderer.invoke(IPC.settingsGet),
+    update: (patch: Partial<AppSettings>) => ipcRenderer.invoke(IPC.settingsUpdate, patch),
+    onChange: subscribe<AppSettings>(IPC.settingsChanged)
+  },
+  reminders: {
+    list: () => ipcRenderer.invoke(IPC.remindersList),
+    update: (id: ReminderId, patch: Partial<Reminder>) =>
+      ipcRenderer.invoke(IPC.remindersUpdate, id, patch),
+    reset: () => ipcRenderer.invoke(IPC.remindersReset),
+    fireNow: (id: ReminderId) => ipcRenderer.invoke(IPC.remindersFireNow, id),
+    acknowledge: (action: ReminderAction) => ipcRenderer.invoke(IPC.remindersAck, action),
+    pause: (minutes: number | null) => ipcRenderer.invoke(IPC.remindersPause, minutes),
+    status: () => ipcRenderer.invoke(IPC.remindersStatus),
+    onFire: subscribe<ReminderFire>(IPC.remindersFired),
+    onStatus: subscribe<EngineStatus>(IPC.remindersStatusChanged)
+  },
+  stats: {
+    get: () => ipcRenderer.invoke(IPC.statsGet),
+    onChange: subscribe<Stats>(IPC.statsChanged)
+  },
+  window: {
+    setIgnoreMouse: (ignore: boolean) => ipcRenderer.send(IPC.windowIgnoreMouse, ignore),
+    setAlwaysOnTop: (value: boolean) => ipcRenderer.send(IPC.windowAlwaysOnTop, value),
+    dragStart: (point) => ipcRenderer.send(IPC.windowDragStart, point),
+    dragEnd: () => ipcRenderer.send(IPC.windowDragEnd),
+    resizeStart: (point) => ipcRenderer.send(IPC.windowResizeStart, point),
+    resizeEnd: () => ipcRenderer.send(IPC.windowResizeEnd),
+    setSizePreset: (preset: SizePreset) => ipcRenderer.send(IPC.windowSizePreset, preset),
+    moveToCorner: (corner: Corner) => ipcRenderer.send(IPC.windowCorner, corner),
+    snapToCorner: () => ipcRenderer.send(IPC.windowSnap)
+  },
+  model: {
+    info: () => ipcRenderer.invoke(IPC.modelInfo),
+    pickFile: () => ipcRenderer.invoke(IPC.modelPick),
+    useBundled: () => ipcRenderer.invoke(IPC.modelBundled),
+    useProcedural: () => ipcRenderer.invoke(IPC.modelProcedural),
+    loadBytes: () => ipcRenderer.invoke(IPC.modelLoadBytes),
+    onChange: subscribe<ModelInfo>(IPC.modelChanged)
+  },
+  data: {
+    location: () => ipcRenderer.invoke(IPC.dataLocation),
+    clearHistory: () => ipcRenderer.invoke(IPC.statsClear)
+  },
+  avatar: {
+    play: (state: AvatarState, message?: string) => ipcRenderer.send(IPC.avatarPlay, { state, message }),
+    onPlay: subscribe<{ state: AvatarState; message?: string }>(IPC.avatarPlay),
+    leave: () => ipcRenderer.send(IPC.windowLeave),
+    onMotion: subscribe<import('@shared/types').AvatarMotion>(IPC.avatarMotion)
+  }
+}
+
+contextBridge.exposeInMainWorld('pixelmate', api)

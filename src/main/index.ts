@@ -1,0 +1,58 @@
+import { app, BrowserWindow, powerMonitor } from 'electron'
+import { initDb, readRuntime, writeRuntime } from './db'
+import { registerIpc } from './ipc'
+import { createTray } from './tray'
+import { createAvatarWindow, createSettingsWindow, getAvatarWindow, showAvatar } from './windows'
+import { engine } from './reminders'
+
+const hiddenLaunch = process.argv.includes('--hidden')
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    const win = getAvatarWindow()
+    if (win) showAvatar()
+    else createAvatarWindow()
+  })
+
+  app.setName('jojo-desktop-mate')
+  app.setAppUserModelId('com.jojo-desktop-mate.app')
+
+  app.whenReady().then(() => {
+    initDb()
+    registerIpc()
+    createTray()
+
+    createAvatarWindow()
+    if (!hiddenLaunch) {
+      // First run deserves a proper welcome; afterwards stay out of the way.
+      const seen = readRuntime('hasSeenSettings', false)
+      if (!seen) {
+        writeRuntime('hasSeenSettings', true)
+        createSettingsWindow()
+      }
+    }
+
+    powerMonitor.on('resume', () => {
+      // Windows resuming from sleep should not immediately bombard the user.
+      engine.pause(1)
+    })
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createAvatarWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    // The tray keeps the app alive; quitting is explicit.
+  })
+
+  app.on('before-quit', () => {
+    engine.stop()
+  })
+
+  process.on('uncaughtException', (error) => {
+    console.error('[jojo-desktop-mate] uncaught exception', error)
+  })
+}

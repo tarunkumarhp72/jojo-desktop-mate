@@ -1,0 +1,188 @@
+/**
+ * Types shared between the Electron main process, the preload bridge and both
+ * renderer windows. Keep this file free of runtime imports.
+ */
+
+export type AvatarState =
+  | 'idle'
+  | 'walking'
+  | 'drinking'
+  | 'stretching'
+  | 'standing'
+  | 'talking'
+  | 'happy'
+  | 'thinking'
+  | 'sitting'
+  | 'waving'
+
+export type ReminderId = 'water' | 'movement' | 'walk' | 'stretch' | 'eyes' | 'posture'
+
+export interface Reminder {
+  id: ReminderId
+  label: string
+  blurb: string
+  /** What the avatar says when the reminder fires. Editable by the user. */
+  message: string
+  intervalMinutes: number
+  /** Length of the activity, in seconds. Used for the countdown ring. */
+  durationSeconds: number
+  enabled: boolean
+  animation: AvatarState
+  /** Accent colour used by the settings UI. */
+  accent: string
+  glyph: string
+}
+
+export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+export type SizePreset = 'small' | 'medium' | 'large'
+export type AvatarChoice = 'boy' | 'girl'
+
+export interface QuietHours {
+  enabled: boolean
+  /** "22:00" */
+  start: string
+  /** "07:00" */
+  end: string
+}
+
+export interface AppSettings {
+  companionName: string
+  sizePreset: SizePreset
+  corner: Corner
+  /** Last known window position, in screen pixels. Null means "use corner". */
+  position: { x: number; y: number } | null
+  alwaysOnTop: boolean
+  clickThrough: boolean
+  showBubble: boolean
+  voiceEnabled: boolean
+  soundEnabled: boolean
+  launchAtLogin: boolean
+  startMinimised: boolean
+  idleAnimations: boolean
+  quietHours: QuietHours
+  snoozeMinutes: number
+  /** Epoch ms. While in the future the engine stays quiet. */
+  pausedUntil: number | null
+  modelSource: 'procedural' | 'bundled' | 'file'
+  modelPath: string | null
+  /** Built-in avatar variant used when modelSource is `bundled`. */
+  avatarChoice: AvatarChoice
+}
+
+export interface ReminderFire {
+  reminderId: ReminderId
+  message: string
+  animation: AvatarState
+  durationSeconds: number
+  intervalMinutes: number
+  firedAt: number
+}
+
+export interface ReminderAction {
+  reminderId: ReminderId
+  action: 'completed' | 'snoozed' | 'dismissed'
+}
+
+export interface DayStats {
+  completed: number
+  snoozed: number
+  dismissed: number
+}
+
+export interface Stats {
+  today: DayStats
+  total: DayStats
+  /** Consecutive days (ending today or yesterday) with at least one completion. */
+  streakDays: number
+  perReminder: Record<ReminderId, number>
+}
+
+export type AvatarWalkDirection = 'left' | 'right'
+export type AvatarMotion = {
+  phase: 'enter' | 'stop' | 'exit' | 'hidden'
+  direction?: AvatarWalkDirection
+}
+
+export interface ModelInfo {
+  name: string
+  source: AppSettings['modelSource']
+  /** Present when the active model is a real GLB. */
+  clipNames: string[]
+  error?: string
+}
+
+export interface EngineStatus {
+  pausedUntil: number | null
+  nextFireAt: Partial<Record<ReminderId, number>>
+  /** Minutes since the user last touched the keyboard / mouse. */
+  idleMinutes: number
+}
+
+export interface PixelmateApi {
+  app: {
+    version: () => Promise<string>
+    platform: NodeJS.Platform
+    quit: () => void
+    openSettings: () => void
+    showAvatar: () => void
+    hideAvatar: () => void
+    reload: () => void
+  }
+  settings: {
+    get: () => Promise<AppSettings>
+    update: (patch: Partial<AppSettings>) => Promise<AppSettings>
+    onChange: (cb: (settings: AppSettings) => void) => () => void
+  }
+  reminders: {
+    list: () => Promise<Reminder[]>
+    update: (id: ReminderId, patch: Partial<Reminder>) => Promise<Reminder[]>
+    reset: () => Promise<Reminder[]>
+    fireNow: (id: ReminderId) => Promise<void>
+    acknowledge: (action: ReminderAction) => Promise<void>
+    pause: (minutes: number | null) => Promise<EngineStatus>
+    status: () => Promise<EngineStatus>
+    onFire: (cb: (fire: ReminderFire) => void) => () => void
+    onStatus: (cb: (status: EngineStatus) => void) => () => void
+  }
+  stats: {
+    get: () => Promise<Stats>
+    onChange: (cb: (stats: Stats) => void) => () => void
+  }
+  window: {
+    setIgnoreMouse: (ignore: boolean) => void
+    setAlwaysOnTop: (value: boolean) => void
+    dragStart: (point: { x: number; y: number }) => void
+    dragEnd: () => void
+    resizeStart: (point: { x: number; y: number }) => void
+    resizeEnd: () => void
+    setSizePreset: (preset: SizePreset) => void
+    moveToCorner: (corner: Corner) => void
+    snapToCorner: () => void
+  }
+  model: {
+    info: () => Promise<ModelInfo>
+    pickFile: () => Promise<ModelInfo | null>
+    useBundled: () => Promise<ModelInfo>
+    useProcedural: () => Promise<ModelInfo>
+    loadBytes: () => Promise<{ name: string; buffer: ArrayBuffer } | null>
+    onChange: (cb: (info: ModelInfo) => void) => () => void
+  }
+  data: {
+    location: () => Promise<string>
+    clearHistory: () => Promise<Stats>
+  }
+  avatar: {
+    /** Ask the avatar window to act out a state (used by settings previews). */
+    play: (state: AvatarState, message?: string) => void
+    onPlay: (cb: (payload: { state: AvatarState; message?: string }) => void) => () => void
+    /** Walk to a screen edge, leave, and hide. */
+    leave: () => void
+    onMotion: (cb: (payload: AvatarMotion) => void) => () => void
+  }
+}
+
+declare global {
+  interface Window {
+    pixelmate?: PixelmateApi
+  }
+}

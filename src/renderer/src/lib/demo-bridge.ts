@@ -1,0 +1,207 @@
+import { DEFAULT_REMINDERS, DEFAULT_SETTINGS } from '@shared/defaults'
+import type {
+  AppSettings,
+  AvatarMotion,
+  AvatarState,
+  DayStats,
+  EngineStatus,
+  ModelInfo,
+  PixelmateApi,
+  Reminder,
+  ReminderAction,
+  ReminderFire,
+  ReminderId,
+  Stats
+} from '@shared/types'
+
+type Listener<T> = (payload: T) => void
+
+/**
+ * In-memory stand-in for the Electron bridge. It exists so the renderer can be
+ * opened in a normal browser (`npm run preview:web`) while designing the UI.
+ * Nothing here touches the real database.
+ */
+export function createDemoBridge(): PixelmateApi {
+  const settings: AppSettings = { ...DEFAULT_SETTINGS, quietHours: { ...DEFAULT_SETTINGS.quietHours } }
+  let reminders: Reminder[] = DEFAULT_REMINDERS.map((reminder) => ({ ...reminder }))
+  const events: { id: ReminderId; action: 'completed' | 'snoozed' | 'dismissed'; at: number }[] = []
+  const demoModel: ModelInfo = { name: 'Demo human (procedural)', source: 'procedural', clipNames: [] }
+
+  const settingsListeners = new Set<Listener<AppSettings>>()
+  const fireListeners = new Set<Listener<ReminderFire>>()
+  const statusListeners = new Set<Listener<EngineStatus>>()
+  const statsListeners = new Set<Listener<Stats>>()
+  const modelListeners = new Set<Listener<ModelInfo>>()
+  const playListeners = new Set<Listener<{ state: AvatarState; message?: string }>>()
+  const motionListeners = new Set<Listener<AvatarMotion>>()
+
+  const emptyDay = (): DayStats => ({ completed: 0, snoozed: 0, dismissed: 0 })
+
+  const buildStats = (): Stats => {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    const today = emptyDay()
+    const total = emptyDay()
+    const perReminder = Object.fromEntries(DEFAULT_REMINDERS.map((r) => [r.id, 0])) as Record<ReminderId, number>
+
+    for (const event of events) {
+      total[event.action] += 1
+      if (event.at >= start.getTime()) today[event.action] += 1
+      if (event.action === 'completed') perReminder[event.id] += 1
+    }
+
+    return { today, total, streakDays: today.completed > 0 ? 1 : 0, perReminder }
+  }
+
+  const status = (): EngineStatus => {
+    const nextFireAt: EngineStatus['nextFireAt'] = {}
+    for (const reminder of reminders) {
+      if (reminder.enabled) nextFireAt[reminder.id] = Date.now() + reminder.intervalMinutes * 60_000
+    }
+    return { pausedUntil: settings.pausedUntil, nextFireAt, idleMinutes: 2 }
+  }
+
+  const emitSettings = (): void => settingsListeners.forEach((listener) => listener({ ...settings }))
+  const emitStats = (): void => statsListeners.forEach((listener) => listener(buildStats()))
+
+  const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
+  const demoReminder = params.get('reminder')
+  if (demoReminder) {
+    setTimeout(() => {
+      const reminder = reminders.find((r) => r.id === demoReminder) ?? reminders[0]
+      const payload: ReminderFire = {
+        reminderId: reminder.id,
+        message: reminder.message,
+        animation: reminder.animation,
+        durationSeconds: reminder.durationSeconds,
+        intervalMinutes: reminder.intervalMinutes,
+        firedAt: Date.now()
+      }
+      fireListeners.forEach((listener) => listener(payload))
+    }, 900)
+  }
+
+  const api: PixelmateApi = {
+    app: {
+      version: async () => '1.0.0-demo',
+      platform: 'win32',
+      quit: () => undefined,
+      openSettings: () => undefined,
+      showAvatar: () => undefined,
+      hideAvatar: () => undefined,
+      reload: () => location.reload()
+    },
+    settings: {
+      get: async () => ({ ...settings }),
+      update: async (patch) => {
+        Object.assign(settings, patch)
+        emitSettings()
+        return { ...settings }
+      },
+      onChange: (callback) => {
+        settingsListeners.add(callback)
+        return () => settingsListeners.delete(callback)
+      }
+    },
+    reminders: {
+      list: async () => reminders.map((r) => ({ ...r })),
+      update: async (id, patch) => {
+        reminders = reminders.map((r) => (r.id === id ? { ...r, ...patch, id } : r))
+        return reminders.map((r) => ({ ...r }))
+      },
+      reset: async () => {
+        reminders = DEFAULT_REMINDERS.map((r) => ({ ...r }))
+        return reminders.map((r) => ({ ...r }))
+      },
+      fireNow: async (id) => {
+        const reminder = reminders.find((r) => r.id === id)
+        if (!reminder) return
+        const payload: ReminderFire = {
+          reminderId: reminder.id,
+          message: reminder.message,
+          animation: reminder.animation,
+          durationSeconds: reminder.durationSeconds,
+          intervalMinutes: reminder.intervalMinutes,
+          firedAt: Date.now()
+        }
+        fireListeners.forEach((listener) => listener(payload))
+      },
+      acknowledge: async (action: ReminderAction) => {
+        events.push({ id: action.reminderId, action: action.action, at: Date.now() })
+        emitStats()
+      },
+      pause: async (minutes) => {
+        settings.pausedUntil = minutes === null ? null : Date.now() + minutes * 60_000
+        emitSettings()
+        return status()
+      },
+      status: async () => status(),
+      onFire: (callback) => {
+        fireListeners.add(callback)
+        return () => fireListeners.delete(callback)
+      },
+      onStatus: (callback) => {
+        statusListeners.add(callback)
+        return () => statusListeners.delete(callback)
+      }
+    },
+    stats: {
+      get: async () => buildStats(),
+      onChange: (callback) => {
+        statsListeners.add(callback)
+        return () => statsListeners.delete(callback)
+      }
+    },
+    window: {
+      setIgnoreMouse: () => undefined,
+      setAlwaysOnTop: () => undefined,
+      dragStart: () => undefined,
+      dragEnd: () => undefined,
+      resizeStart: () => undefined,
+      resizeEnd: () => undefined,
+      setSizePreset: () => undefined,
+      moveToCorner: () => undefined,
+      snapToCorner: () => undefined
+    },
+    model: {
+      info: async () => demoModel,
+      pickFile: async () => null,
+      useBundled: async () => demoModel,
+      useProcedural: async () => demoModel,
+      loadBytes: async () => null,
+      onChange: (callback) => {
+        modelListeners.add(callback)
+        return () => modelListeners.delete(callback)
+      }
+    },
+    data: {
+      location: async () => '%APPDATA%/pixelmate/pixelmate.db (demo)',
+      clearHistory: async () => {
+        events.length = 0
+        emitStats()
+        return buildStats()
+      }
+    },
+    avatar: {
+      play: (state, message) => playListeners.forEach((listener) => listener({ state, message })),
+      onPlay: (callback) => {
+        playListeners.add(callback)
+        return () => playListeners.delete(callback)
+      },
+      leave: () => {
+        motionListeners.forEach((listener) => listener({ phase: 'hidden' }))
+      },
+      onMotion: (callback) => {
+        motionListeners.add(callback)
+        return () => motionListeners.delete(callback)
+      }
+    }
+  }
+
+  // Handy while previewing in a browser: __pixelmate.avatar.play('walking')
+  if (typeof window !== 'undefined') {
+    ;(window as unknown as { __pixelmate?: PixelmateApi }).__pixelmate = api
+  }
+
+  return api
+}

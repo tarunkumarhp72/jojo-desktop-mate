@@ -1,0 +1,160 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-carbon-950: #050908;
+  --color-carbon-900: #090f0d;
+  --color-carbon-850: #0d1512;
+  --color-carbon-800: #121d18;
+  --color-carbon-700: #1a2a23;
+  --color-carbon-600: #24382f;
+  --color-carbon-500: #33493e;
+
+  --color-mint-100: #e2fdf2;
+  --color-mint-200: #b4f4dc;
+  --color-mint-300: #7fe9c3;
+  --color-mint-400: #45d3a4;
+  --color-mint-500: #1fb887;
+  --color-mint-600: #13936c;
+
+  --color-sand-100: #f6f3ea;
+  --color-sand-200: #e4dfd0;
+  --color-sand-300: #c9c4b3;
+  --color-sand-500: #8d8879;
+
+  --color-blush-400: #f0a58f;
+
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Inter', 'Segoe UI', system-ui, sans-serif;
+
+  --radius-4xl: 2rem;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgb(69 211 164 / 0.28);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1f322a;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #2c4438;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  .pm-glass {
+    background: linear-gradient(160deg, rgb(12 22 18 / 0.92), rgb(8 15 12 / 0.86));
+    border: 1px solid rgb(255 255 255 / 0.09);
+    box-shadow:
+      0 18px 40px -18px rgb(0 0 0 / 0.75),
+      inset 0 1px 0 rgb(255 255 255 / 0.06);
+    backdrop-filter: blur(18px) saturate(130%);
+  }
+
+  .pm-card {
+    background: linear-gradient(170deg, rgb(19 29 24 / 0.9), rgb(11 18 15 / 0.9));
+    border: 1px solid rgb(255 255 255 / 0.06);
+    border-radius: 1rem;
+  }
+
+  .pm-focus:focus-visible {
+    outline: 2px solid var(--color-mint-400);
+    outline-offset: 2px;
+  }
+
+  .pm-scroll {
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Window chrome must never highlight when the avatar is dragged around. */
+html:has(body.pm-avatar-body) {
+  background: transparent;
+}
+
+.pm-avatar-body {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.pm-avatar-body #root {
+  height: 100%;
+}
+
+@keyframes pm-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pm-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pm-pulse-ring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-bubble-in {
+  animation: pm-bubble-in 260ms cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
+}
+
+.animate-fade-up {
+  animation: pm-fade-up 240ms ease-out both;
+}

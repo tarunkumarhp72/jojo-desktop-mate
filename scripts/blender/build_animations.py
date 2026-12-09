@@ -1,0 +1,688 @@
+"""
+Rebuild jojo-desktop-mate's Blender-authored animation source clips.
+
+Run headless Blender:
+    blender -b -P scripts/blender/build_animations.py
+
+Then run `node scripts/build-avatar.mjs` to merge these clips with jojo-desktop-mate's
+original Mixamo idle, walking and sitting onto `character.glb`. Base mesh + rig:
+jojo-desktop-mate's original `new-avatar-content/glb/Breathing Idle.glb`. The generated
+clips are keyframed per frame (30 fps); no sample animation is reused.
+
+Character frame used by the pose tables: +x = character's left, +y = up,
++z = forward (matches jojo-desktop-mate's `boneOverlay` convention). Blender itself is
+Z-up / -Y-forward; `app_to_blender()` converts.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+import shutil
+
+import bpy
+from mathutils import Quaternion, Vector
+
+# ----------------------------------------------------------------------------
+# Source model
+# ----------------------------------------------------------------------------
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SOURCE_PATH = os.path.join(REPO_ROOT, "new-avatar-content", "glb", "Breathing Idle.glb")
+OUTPUT_PATH = os.path.join(REPO_ROOT, "new-avatar-content", "glb", "BlenderExtras.glb")
+
+FPS = 30
+
+# Bone suffixes (Mixamo name minus the `mixamorig:` prefix).
+R_ARM = "RightArm"
+R_FORE = "RightForeArm"
+R_HAND = "RightHand"
+L_ARM = "LeftArm"
+L_FORE = "LeftForeArm"
+L_HAND = "LeftHand"
+R_LEG = "RightUpLeg"
+R_SHIN = "RightLeg"
+R_FOOT = "RightFoot"
+L_LEG = "LeftUpLeg"
+L_SHIN = "LeftLeg"
+L_FOOT = "LeftFoot"
+HEAD = "Head"
+HIPS = "Hips"
+SPINE = "Spine"
+SPINE1 = "Spine1"
+SPINE2 = "Spine2"
+NECK = "Neck"
+
+ARMS_DOWN_RIGHT = [-0.13, -0.96, 0.05]
+ARMS_DOWN_LEFT = [0.13, -0.96, 0.05]
+ARMS_DOWN_RIGHT_FORE = [-0.06, -0.96, 0.12]
+ARMS_DOWN_LEFT_FORE = [0.06, -0.96, 0.12]
+
+# ----------------------------------------------------------------------------
+# Vector helpers (app frame: +x left, +y up, +z forward)
+# ----------------------------------------------------------------------------
+
+
+def v(x: float, y: float, z: float) -> list[float]:
+    return [x, y, z]
+
+
+def add(a, b, k: float = 1.0):
+    return [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+
+
+def mix(a, b, t: float):
+    t = max(0.0, min(1.0, t))
+    return [a[i] + (b[i] - a[i]) * t for i in range(3)]
+
+
+def smooth(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def blend(a, b, t: float):
+    return mix(a, b, smooth(t))
+
+
+def app_to_blender(vec) -> Vector:
+    """App (+x left, +y up, +z forward) -> Blender (+x left, -y forward, +z up)."""
+    return Vector((vec[0], -vec[2], vec[1]))
+
+
+def blender_to_app(p: Vector) -> Vector:
+    """Blender (+x left, -y forward, +z up) -> app frame."""
+    return Vector((p.x, p.z, -p.y))
+
+
+def normalized(vec) -> Vector:
+    out = Vector(vec)
+    if out.length < 1e-9:
+        return Vector((0.0, 0.0, 1.0))
+    out.normalize()
+    return out
+
+
+def base_pose() -> dict:
+    return {
+        R_ARM: list(ARMS_DOWN_RIGHT),
+        R_FORE: list(ARMS_DOWN_RIGHT_FORE),
+        L_ARM: list(ARMS_DOWN_LEFT),
+        L_FORE: list(ARMS_DOWN_LEFT_FORE),
+    }
+
+
+# ----------------------------------------------------------------------------
+# Rig access + world-space aiming
+# ----------------------------------------------------------------------------
+
+armature = None  # type: bpy.types.Object | None
+
+
+def find(suffix: str, pose: bool = True):
+    if armature is None:
+        raise RuntimeError("armature not loaded")
+    coll = armature.pose.bones if pose else armature.data.bones
+    for bone in coll:
+        name = re.sub(r"^mixamorig\d*[:_]?", "", bone.name, flags=re.IGNORECASE)
+        name = name.split(":")[-1]
+        if name == suffix:
+            return bone
+    raise RuntimeError(f"bone {suffix!r} not found")
+
+
+def reset_pose() -> None:
+    for pb in armature.pose.bones:
+        pb.location = (0.0, 0.0, 0.0)
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+
+
+def aim_world(bone_name: str, child_name: str, target_dir: Vector) -> None:
+    """Rotate `bone` in world space so bone->child points along `target_dir`."""
+    pb = find(bone_name)
+    ch = find(child_name)
+    arm_w = armature.matrix_world
+    m_world_current = arm_w @ pb.matrix
+    p_world = m_world_current.translation.copy()
+    q_world = m_world_current.to_quaternion()
+    q_pose = pb.rotation_quaternion.copy()
+
+    current_dir = (arm_w @ ch.matrix).translation - p_world
+    if current_dir.length < 1e-9:
+        return
+    current_dir.normalize()
+    target = target_dir.normalized()
+    delta = current_dir.rotation_difference(target)
+    # Blender composes pose quaternions in bone-local space. Convert the
+    # world-space `delta` into a bone-local rotation before right-multiplying.
+    local_delta = q_world.inverted() @ delta @ q_world
+    pb.rotation_quaternion = q_pose @ local_delta
+    bpy.context.view_layer.update()
+
+
+def aim_app(bone_name: str, child_name: str, direction) -> None:
+    aim_world(bone_name, child_name, app_to_blender(normalized(direction)))
+
+
+def two_link_ik(S, T, l1: float, l2: float, pole):
+    """Solve upper/forearm *directions* (app frame) for shoulder S, hand T."""
+    S = Vector(S); T = Vector(T); pole = Vector(pole)
+    d_vec = T - S
+    d = d_vec.length
+    d_min = abs(l1 - l2) + 1e-6
+    d_max = l1 + l2 - 1e-6
+    d_clamped = max(d_min, min(d, d_max))
+    d_hat = d_vec.normalized() if d > 1e-9 else Vector((0.0, -1.0, 0.0))
+    T_eff = S + d_hat * d_clamped
+    d = d_clamped
+    a = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+    h = math.sqrt(max(0.0, l1 * l1 - a * a))
+    mid = S + a * d_hat
+    pole_vec = pole - mid
+    pole_perp = pole_vec - d_hat * pole_vec.dot(d_hat)
+    if pole_perp.length < 1e-9:
+        pole_perp = Vector((0.0, -1.0, 0.0)) - d_hat * Vector((0.0, -1.0, 0.0)).dot(d_hat)
+    pole_perp.normalize()
+    elbow = mid + h * pole_perp
+    upper = (elbow - S).normalized()
+    fore = (T_eff - elbow).normalized()
+    return upper, fore
+
+
+def arm_directions_to_point(target, pole_offset):
+    """Directions for R_ARM/R_FORE that put R_HAND at `target` (app world)."""
+    arm_w = armature.matrix_world
+    shoulder_blender = (arm_w @ find(R_ARM).matrix).translation
+    fore_blender = (arm_w @ find(R_FORE).matrix).translation
+    hand_blender = (arm_w @ find(R_HAND).matrix).translation
+    shoulder = blender_to_app(shoulder_blender)
+    upper_len = (fore_blender - shoulder_blender).length
+    fore_len = (hand_blender - fore_blender).length
+    return two_link_ik(shoulder, Vector(target), upper_len, fore_len, shoulder + Vector(pole_offset))[:2]
+
+
+def find_optional(suffix: str):
+    try:
+        return find(suffix)
+    except RuntimeError:
+        return None
+
+
+def set_finger_pose(grip: bool = False, relaxed: bool = True) -> None:
+    """Shape five fingers; silently skipped on simplified finger-less rigs."""
+    if not relaxed and not grip:
+        return
+    curl = 0.48 if grip else 0.16
+    for side, side_sign in (("Right", 1.0), ("Left", -1.0)):
+        prefix = side + "Hand"
+        for finger in ("Index", "Middle", "Ring", "Pinky"):
+            first = find_optional(prefix + finger + "1")
+            if not first:
+                continue
+            amount = side_sign * curl
+            first.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * 0.35)
+            for suffix, factor in (("2", 0.55), ("3", 0.55), ("4", 0.30)):
+                pb = find_optional(prefix + finger + suffix)
+                if pb:
+                    pb.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * factor)
+
+        thumb1 = find_optional(prefix + "Thumb1")
+        if thumb1:
+            amount = side_sign * curl * 0.35
+            thumb1.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * 0.30)
+            for suffix, factor in (("2", 0.35), ("3", 0.30), ("4", 0.15)):
+                pb = find_optional(prefix + "Thumb" + suffix)
+                if pb:
+                    pb.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * factor)
+
+    bpy.context.view_layer.update()
+
+
+def set_hips(down: float = 0.0, lateral_left: float = 0.0, up: float = 0.0) -> None:
+    """Shift hips: `down` metres toward floor, `lateral_left`, `up`, in world."""
+    hips = find(HIPS)
+    # Mixamo hips pose axes in this rig: local.x->world.x, local.y->world.up,
+    # local.z->world.-forward. Vertical is local.y; lateral is local.x.
+    # Pose translation is in *armature* units; source armature scale = 0.01.
+    scale = armature.matrix_world.to_scale().x
+    pose_units_per_metre = 1.0 / scale if scale > 1e-6 else 1.0
+    hips.location.x = lateral_left * pose_units_per_metre
+    hips.location.y = (up - down) * pose_units_per_metre
+    bpy.context.view_layer.update()
+
+
+def idle_pose(t: float, dur: float, amp: float = 1.0) -> dict:
+    phase = 2.0 * math.pi * (t % dur) / dur
+    pose = base_pose()
+    pose[R_ARM][0] -= 0.012 * amp * math.sin(phase)
+    pose[L_ARM][0] += 0.012 * amp * math.sin(phase)
+    pose[R_ARM][2] += 0.018 * amp * math.sin(phase + 0.4)
+    pose[L_ARM][2] += 0.018 * amp * math.sin(phase + 0.9)
+    pose[R_FORE][1] += 0.02 * amp * math.sin(phase + 0.3)
+    pose[L_FORE][1] += 0.02 * amp * math.sin(phase + 1.0)
+    return pose
+
+
+def head_tilt(amount_x: float = 0.0, amount_z: float = 0.0) -> None:
+    """Small local head nod/side tilt on top of rest orientation."""
+    head = find(HEAD)
+    from mathutils import Quaternion
+
+    # Small world-space pitch (x) / roll (z) around head origin, applied in
+    # bone-local space (Blender pose quaternion = rest * local_delta).
+    q_world = (armature.matrix_world @ head.matrix).to_quaternion()
+    q_pose = head.rotation_quaternion.copy()
+    pitch = Quaternion(Vector((1.0, 0.0, 0.0)), amount_x * 0.06)
+    roll = Quaternion(Vector((0.0, -1.0, 0.0)), amount_z * 0.05)
+    world_delta = roll @ pitch
+    local_delta = q_world.inverted() @ world_delta @ q_world
+    head.rotation_quaternion = q_pose @ local_delta
+    bpy.context.view_layer.update()
+
+
+# ----------------------------------------------------------------------------
+# Clip pose samplers (app-frame directions per bone)
+# ----------------------------------------------------------------------------
+
+CLIPS: list[tuple[str, float]] = [
+    ("drinking", 5.0),
+    ("stretching", 3.5),
+    ("standing", 2.5),
+    ("talking", 3.0),
+    ("happy", 1.6),
+    ("thinking", 4.0),
+    ("waving", 1.8),
+]
+
+
+def pose_idle(t: float, dur: float) -> tuple[dict, dict]:
+    phase = 2.0 * math.pi * t / dur
+    pose = idle_pose(t, dur)
+    extras = {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.012 * math.sin(phase)}
+    return pose, extras
+
+
+def pose_walking(t: float, dur: float) -> tuple[dict, dict]:
+    phase = 2.0 * math.pi * t / dur
+    swing = math.sin(phase)
+    cos = math.cos(phase)
+    pose = base_pose()
+
+    # Legs: right leg forward on +swing; left leg opposite phase.
+    right_thigh = v(-0.10, -0.86, 0.30 * swing)
+    left_thigh = v(0.10, -0.86, -0.30 * swing)
+    knee_r = max(0.0, -cos) * 0.45 + 0.12
+    knee_l = max(0.0, cos) * 0.45 + 0.12
+    right_shin = v(-0.08, -0.95, knee_r * 0.35)
+    left_shin = v(0.08, -0.95, knee_l * 0.35)
+    pose[R_LEG] = right_thigh
+    pose[R_SHIN] = right_shin
+    pose[L_LEG] = left_thigh
+    pose[L_SHIN] = left_shin
+    pose[R_FOOT] = v(0.0, -1.0, 0.12 * swing)
+    pose[L_FOOT] = v(0.0, -1.0, -0.12 * swing)
+
+    # Arms swing opposite the same-side leg, shoulders relaxed.
+    pose[R_ARM] = v(-0.14, -0.88, -0.30 * swing)
+    pose[R_FORE] = v(-0.06, -0.82, 0.18 - 0.10 * swing)
+    pose[L_ARM] = v(0.14, -0.88, 0.30 * swing)
+    pose[L_FORE] = v(0.06, -0.82, 0.18 + 0.10 * swing)
+
+    extras = {
+        "hips_down": 0.0,
+        "hips_lateral": 0.012 * swing,
+        "hips_up": 0.028 * abs(math.sin(phase * 2.0)),
+    }
+    return pose, extras
+
+
+def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
+    # Key times in seconds; pickup -> raise -> sip -> lower -> return.
+    k_rest = v(-0.13, -0.96, 0.05)
+    k_fore_rest = v(-0.06, -0.96, 0.12)
+    # Reach toward a glass resting just off the right hip, then lift.
+    k_reach_arm = v(-0.34, -0.62, 0.30)
+    k_reach_fore = v(-0.15, -0.75, 0.25)
+    # Hand (glass) at mouth. Upper arm in, forearm up & in; wrist relaxed.
+    k_sip_arm = v(-0.30, 0.30, 0.52)
+    k_sip_fore = v(0.55, 0.78, 0.12)
+    k_sip_fore_tilt = v(0.50, 0.66, 0.22)
+
+    if t < 1.0:  # reach
+        u = t / 1.0
+        arm = blend(k_rest, k_reach_arm, u)
+        fore = blend(k_fore_rest, k_reach_fore, u)
+        head = 0.0
+    elif t < 1.45:  # pick up & raise
+        u = (t - 1.0) / 0.45
+        arm = blend(k_reach_arm, k_sip_arm, u)
+        fore = blend(k_reach_fore, k_sip_fore, u)
+        head = -0.1 * smooth(u)
+    elif t < 1.75:  # hold at mouth, slight head lean in
+        u = (t - 1.45) / 0.30
+        arm = k_sip_arm
+        fore = blend(k_sip_fore, k_sip_fore_tilt, math.sin(math.pi * u) * 0.5 + 0.5 * u)
+        head = -0.35
+    elif t < 2.45:  # sip: tilt forearm/glass + head back slightly
+        u = (t - 1.75) / 0.70
+        sip = math.sin(math.pi * u)
+        arm = k_sip_arm
+        fore = blend(k_sip_fore, k_sip_fore_tilt, sip)
+        head = -0.35 - 0.35 * sip
+    elif t < 3.05:  # lower slightly, glass still held
+        u = (t - 2.45) / 0.60
+        arm = k_sip_arm
+        fore = blend(k_sip_fore_tilt, k_sip_fore, u)
+        head = -0.35 * (1.0 - u)
+    elif t < 3.9:  # return glass to side
+        u = (t - 3.05) / 0.85
+        arm = blend(k_sip_arm, k_reach_arm, u)
+        fore = blend(k_sip_fore, k_reach_fore, u)
+        head = 0.0
+    else:  # release & relax
+        u = (t - 3.9) / (dur - 3.9)
+        arm = blend(k_reach_arm, k_rest, u)
+        fore = blend(k_reach_fore, k_fore_rest, u)
+        head = 0.0
+
+    pose = idle_pose(t, dur, amp=0.25)
+    pose[R_ARM] = arm
+    pose[R_FORE] = fore
+    # Support hand rests on hip lightly instead of hanging loose.
+    pose[L_ARM] = v(0.17, -0.90, 0.10)
+    pose[L_FORE] = v(0.30, -0.55, 0.35)
+    return pose, {
+        "hips_down": 0.0,
+        "hips_lateral": 0.0,
+        "hips_up": 0.0,
+        "head_x": head,
+        "head_z": 0.0,
+        # Real reach: solve arm+forearm so the hand reaches the mouth.
+        "right_arm_ik_mouth": 1.30 <= t <= 2.60,
+        "finger_grip": 0.8 <= t <= 3.05,
+    }
+
+
+def pose_stretching(t: float, dur: float) -> tuple[dict, dict]:
+    phase = t / dur
+    if phase < 0.28:
+        u = smooth(phase / 0.28)
+    elif phase < 0.72:
+        u = 1.0
+    elif phase < 1.0:
+        u = smooth(1.0 - (phase - 0.72) / 0.28)
+    else:
+        u = 0.0
+
+    pose = idle_pose(t, dur, amp=0.35)
+    rest_r = list(ARMS_DOWN_RIGHT)
+    rest_l = list(ARMS_DOWN_LEFT)
+    rest_rf = list(ARMS_DOWN_RIGHT_FORE)
+    rest_lf = list(ARMS_DOWN_LEFT_FORE)
+    over_r = v(-0.14, 1.0, 0.08)
+    over_l = v(0.14, 1.0, 0.08)
+    pose[R_ARM] = blend(rest_r, over_r, u)
+    pose[L_ARM] = blend(rest_l, over_l, u)
+    pose[R_FORE] = blend(rest_rf, over_r, u)
+    pose[L_FORE] = blend(rest_lf, over_l, u)
+
+    # Mid-hold: gentle side sway; hold arms slightly inward.
+    sway = math.sin(t * 1.4) * 0.12 * u
+    pose[R_ARM][0] += sway
+    pose[L_ARM][0] += sway
+    return pose, {"hips_down": 0.0, "hips_lateral": sway * 0.03, "hips_up": 0.03 * u, "head_x": -0.2 * u, "head_z": sway * 0.5}
+
+
+def pose_standing(t: float, dur: float) -> tuple[dict, dict]:
+    phase = 2.0 * math.pi * t / dur
+    hump = math.sin(math.pi * t / dur) ** 2
+    pose = idle_pose(t, dur, amp=0.5)
+    pose[R_ARM] = v(-0.15, -0.93, 0.07 + 0.03 * math.sin(phase))
+    pose[L_ARM] = v(0.15, -0.93, 0.07 - 0.03 * math.sin(phase))
+    pose[R_FORE] = v(-0.08, -0.92, 0.16)
+    pose[L_FORE] = v(0.08, -0.92, 0.16)
+
+    # Small plié + weight shift; ready to stand tall.
+    pose[R_LEG] = v(-0.09, -0.95, 0.05 * hump)
+    pose[R_SHIN] = v(-0.08, -0.95, 0.18 * hump)
+    pose[L_LEG] = v(0.09, -0.95, 0.05 * hump)
+    pose[L_SHIN] = v(0.08, -0.95, 0.18 * hump)
+    return pose, {"hips_down": 0.07 * hump, "hips_lateral": 0.015 * math.sin(phase * 0.5), "hips_up": 0.0}
+
+
+def pose_talking(t: float, dur: float) -> tuple[dict, dict]:
+    a = math.sin(2.0 * math.pi * 3.1 * t / dur * dur / dur + 1.3)  # freq ~3.1
+    a = math.sin(3.1 * t + 1.3)
+    b = math.sin(2.3 * t + 0.4)
+    pose = idle_pose(t, dur, amp=0.3)
+    pose[R_ARM] = v(-0.28, -0.80, 0.30)
+    pose[R_FORE] = v(-0.25 + 0.20 * a, 0.20 + 0.15 * a, 0.95)
+    pose[L_ARM] = v(0.30, -0.82, 0.24)
+    pose[L_FORE] = v(0.25 + 0.20 * b, 0.05 + 0.15 * b, 0.95)
+    return pose, {"hips_down": 0.0, "hips_lateral": 0.006 * b, "hips_up": 0.0, "head_x": 0.06 * b, "head_z": 0.05 * a + 0.05}
+
+
+def pose_happy(t: float, dur: float) -> tuple[dict, dict]:
+    pump = math.sin(2.0 * math.pi * t / dur * 1.0 * (dur / 1.6))  # placeholder
+    # Two quick pumps per clip; sin(2π t / (dur/2)).
+    pump = math.sin(4.0 * math.pi * t / dur)
+    pose = idle_pose(t, dur, amp=0.3)
+    pose[R_ARM] = v(-0.55, 0.85 + 0.14 * pump, 0.12)
+    pose[R_FORE] = v(-0.45, 0.95, 0.10)
+    pose[L_ARM] = v(0.55, 0.85 - 0.14 * pump, 0.12)
+    pose[L_FORE] = v(0.45, 0.95, 0.10)
+    return pose, {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.04 * abs(pump), "head_x": -0.1 + 0.05 * pump, "head_z": 0.04 * pump}
+
+
+def pose_thinking(t: float, dur: float) -> tuple[dict, dict]:
+    tilt = math.sin(t * 0.8) * 0.05
+    pose = idle_pose(t, dur, amp=0.25)
+    pose[R_ARM] = v(-0.17, -0.55, 0.42)
+    pose[R_FORE] = v(0.45, 0.80, 0.30)
+    pose[L_ARM] = v(0.22, -0.85, 0.28)
+    pose[L_FORE] = v(-0.85, 0.10, 0.45)
+    return pose, {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.0, "head_x": -0.3 + tilt * 0.3, "head_z": -0.25 + tilt}
+
+
+def pose_sitting(t: float, dur: float) -> tuple[dict, dict]:
+    u = smooth(min(1.0, t / (dur * 0.55)))
+    pose = base_pose()
+
+    # Sit down into an invisible chair; thighs forward, shins down.
+    rest_r = list(ARMS_DOWN_RIGHT)
+    rest_l = list(ARMS_DOWN_LEFT)
+    rest_rf = list(ARMS_DOWN_RIGHT_FORE)
+    rest_lf = list(ARMS_DOWN_LEFT_FORE)
+
+    sit_r = v(-0.12, -0.10, 0.96)
+    sit_l = v(0.12, -0.10, 0.96)
+    sit_rf = v(-0.06, -0.98, 0.05)
+    sit_lf = v(0.06, -0.98, 0.05)
+
+    pose[R_LEG] = blend(v(-0.10, -0.98, 0.05), sit_r, u)
+    pose[R_SHIN] = blend(v(-0.08, -0.98, 0.04), sit_rf, u)
+    pose[L_LEG] = blend(v(0.10, -0.98, 0.05), sit_l, u)
+    pose[L_SHIN] = blend(v(0.08, -0.98, 0.04), sit_lf, u)
+    pose[R_FOOT] = v(0.0, -1.0, 0.0)
+    pose[L_FOOT] = v(0.0, -1.0, 0.0)
+
+    pose[R_ARM] = blend(rest_r, v(-0.16, -0.88, 0.12), u)
+    pose[R_FORE] = blend(rest_rf, v(-0.20, -0.55, 0.30), u)
+    pose[L_ARM] = blend(rest_l, v(0.16, -0.88, 0.12), u)
+    pose[L_FORE] = blend(rest_lf, v(0.20, -0.55, 0.30), u)
+
+    return pose, {"hips_down": 0.42 * u, "hips_lateral": 0.0, "hips_up": 0.0}
+
+
+def pose_waving(t: float, dur: float) -> tuple[dict, dict]:
+    phase = 2.0 * math.pi * t / (dur / 3.0)  # three waves per clip
+    enter = smooth(min(1.0, t / 0.35))
+    exit_ = smooth(min(1.0, (dur - t) / 0.35))
+    presence = enter * exit_
+    swing = math.sin(phase)
+    pose = idle_pose(t, dur, amp=0.3)
+    pose[R_ARM] = mix(list(ARMS_DOWN_RIGHT), v(-0.55, 0.55, 0.18), presence)
+    pose[R_FORE] = mix(list(ARMS_DOWN_RIGHT_FORE), v(-0.30 + 0.35 * swing, 0.95, 0.15), presence)
+    pose[L_ARM] = v(0.15, -0.94, 0.05)
+    return pose, {"hips_down": 0.0, "hips_lateral": 0.008 * swing * presence, "hips_up": 0.0, "head_x": -0.05 * presence, "head_z": 0.15 * presence + 0.04 * swing * presence}
+
+
+POSE_FN = {
+    "idle": pose_idle,
+    "walking": pose_walking,
+    "drinking": pose_drinking,
+    "stretching": pose_stretching,
+    "standing": pose_standing,
+    "talking": pose_talking,
+    "happy": pose_happy,
+    "thinking": pose_thinking,
+    "sitting": pose_sitting,
+    "waving": pose_waving,
+}
+
+
+def apply_pose(pose: dict, extras: dict) -> None:
+    reset_pose()
+    set_finger_pose(grip=bool(extras.get("finger_grip")), relaxed=True)
+
+    # Hips shift first; spine/limbs then follow.
+    set_hips(
+        down=float(extras.get("hips_down", 0.0)),
+        lateral_left=float(extras.get("hips_lateral", 0.0)),
+        up=float(extras.get("hips_up", 0.0)),
+    )
+
+    # Keep spine upright; slight counter-sway for life, counter-rotation in walk.
+    spine_sway = float(extras.get("hips_lateral", 0.0)) * -0.4
+    aim_app(SPINE, SPINE1, v(spine_sway * 0.3, 1.0, 0.02))
+    aim_app(SPINE1, SPINE2, v(spine_sway * 0.2, 1.0, 0.02))
+    aim_app(SPINE2, NECK, v(spine_sway * 0.1, 1.0, -0.01))
+
+    if R_LEG in pose:
+        aim_app(R_LEG, R_SHIN, pose[R_LEG])
+    if R_SHIN in pose:
+        aim_app(R_SHIN, R_FOOT, pose[R_SHIN])
+    if L_LEG in pose:
+        aim_app(L_LEG, L_SHIN, pose[L_LEG])
+    if L_SHIN in pose:
+        aim_app(L_SHIN, L_FOOT, pose[L_SHIN])
+
+    if extras.get("right_arm_ik_mouth"):
+        head_world = (armature.matrix_world @ find(HEAD).matrix).translation
+        head_pos = blender_to_app(head_world)
+        mouth = head_pos + Vector((0.0, -0.05, 0.05))
+        upper, fore = arm_directions_to_point(mouth, v(-0.25, -0.30, -0.12))
+        aim_app(R_ARM, R_FORE, upper)
+        aim_app(R_FORE, R_HAND, fore)
+    else:
+        aim_app(R_ARM, R_FORE, pose.get(R_ARM, ARMS_DOWN_RIGHT))
+        aim_app(R_FORE, R_HAND, pose.get(R_FORE, ARMS_DOWN_RIGHT_FORE))
+    aim_app(L_ARM, L_FORE, pose.get(L_ARM, ARMS_DOWN_LEFT))
+    aim_app(L_FORE, L_HAND, pose.get(L_FORE, ARMS_DOWN_LEFT_FORE))
+
+    head_x = float(extras.get("head_x", 0.0))
+    head_z = float(extras.get("head_z", 0.0))
+    if abs(head_x) > 1e-4 or abs(head_z) > 1e-4:
+        head_tilt(head_x, head_z)
+
+
+def insert_frame(frame: int) -> None:
+    hips = find(HIPS)
+    for pb in armature.pose.bones:
+        pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
+        if pb == hips:
+            pb.keyframe_insert(data_path="location", frame=frame)
+
+
+def make_clip(name: str, duration: float) -> None:
+    fn = POSE_FN[name]
+    action = bpy.data.actions.new(name)
+    if armature.animation_data is None:
+        armature.animation_data_create()
+    armature.animation_data.action = action
+    # Blender 4.4+ stores animation in layers/slots; keyframe_insert handles it,
+    # but make sure an explicit slot is active when available.
+    try:
+        if action.slots:
+            armature.animation_data.action_slot = action.slots[0]
+    except Exception:
+        pass
+
+    frames = max(2, int(round(duration * FPS)))
+    for i in range(frames + 1):
+        t = i / FPS
+        # Close loops for cyclic clips: sample t=dur instead of t=0 at the end.
+        sample_t = t if i < frames else duration
+        pose, extras = fn(min(sample_t, duration - 1e-6), duration)
+        apply_pose(pose, extras)
+        insert_frame(i + 1)
+
+    print(f"[blender] authored {name}: {frames} frames")
+
+
+def main() -> None:
+    global armature
+
+    if not os.path.exists(SOURCE_PATH):
+        raise FileNotFoundError(SOURCE_PATH)
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=SOURCE_PATH)
+
+    armature = next(obj for obj in bpy.data.objects if obj.type == "ARMATURE")
+    armature.name = "jojo-desktop-mateRig"
+
+    # Drop imported sample animations + NLA; we author our own clips.
+    for obj in bpy.data.objects:
+        if obj.animation_data:
+            obj.animation_data.action = None
+            for track in list(obj.animation_data.nla_tracks):
+                obj.animation_data.nla_tracks.remove(track)
+    for action in list(bpy.data.actions):
+        bpy.data.actions.remove(action)
+
+    bpy.context.scene.render.fps = FPS
+    reset_pose()
+
+    # Mesh hygiene.
+    for obj in bpy.data.objects:
+        if obj.type != "MESH":
+            continue
+        obj.name = obj.name if obj.name.startswith("jojo-desktop-mate") else f"jojo-desktop-mate_{obj.name}"
+        for material in obj.data.materials:
+            if material:
+                material.name = f"jojo-desktop-mate_{material.name}"
+
+    # Remove any helper/prop empties that came with the sample.
+    for obj in list(bpy.data.objects):
+        if obj.type not in ("MESH", "ARMATURE"):
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+    for name, duration in CLIPS:
+        make_clip(name, duration)
+
+    armature.animation_data.action = None
+    reset_pose()
+
+    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+    tmp_output = OUTPUT_PATH + ".tmp.glb"
+    bpy.ops.export_scene.gltf(
+        filepath=tmp_output,
+        export_format="GLB",
+        export_animations=True,
+        export_animation_mode="ACTIONS",
+        export_nla_strips=False,
+        export_bake_animation=False,
+        export_optimize_animation_size=False,
+        export_apply=False,
+    )
+    shutil.move(tmp_output, OUTPUT_PATH)
+    print(f"[blender] wrote {OUTPUT_PATH} ({os.path.getsize(OUTPUT_PATH)} bytes)")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,38 @@
+appId: com.jojo-desktop-mate.app
+productName: jojo-desktop-mate
+copyright: Copyright © 2026 jojo-desktop-mate
+
+directories:
+  buildResources: resources
+  output: release
+
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+
+asarUnpack:
+  - '**/*.node'
+
+extraResources:
+  - from: resources/icon.png
+    to: icon.png
+  - from: resources/tray.png
+    to: tray.png
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.png
+  artifactName: ${productName}-${version}-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: jojo-desktop-mate
+  runAfterFinish: true

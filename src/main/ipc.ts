@@ -1,0 +1,183 @@
+import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
+import { IPC } from '@shared/ipc'
+import type {
+  AppSettings,
+  Corner,
+  ModelInfo,
+  Reminder,
+  ReminderAction,
+  ReminderId,
+  SizePreset,
+  AvatarState
+} from '@shared/types'
+import {
+  clearHistory,
+  dbPath,
+  getSettings,
+  getStats,
+  listReminders,
+  resetReminders,
+  updateReminder,
+  updateSettings
+} from './db'
+import { engine } from './reminders'
+import {
+  applySizePreset,
+  createSettingsWindow,
+  endPointerSession,
+  getAvatarWindow,
+  hideAvatar,
+  leaveAvatarAtEdge,
+  moveToCorner,
+  setAlwaysOnTop,
+  setIgnoreMouse,
+  showAvatar,
+  showReminderAtEdge,
+  snapToCorner,
+  startDrag,
+  startResize
+} from './windows'
+import { loadModelBytes, modelInfo, pickModelFile, useBundled, useProcedural } from './model'
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(channel, payload)
+  }
+}
+
+function avatarSend(channel: string, payload: unknown): void {
+  const win = getAvatarWindow()
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+function applyLaunchAtLogin(enabled: boolean): void {
+  if (!app.isPackaged) return
+  app.setLoginItemSettings({
+    openAtLogin: enabled,
+    args: enabled ? ['--hidden'] : []
+  })
+}
+
+function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
+  if ('alwaysOnTop' in patch) setAlwaysOnTop(next.alwaysOnTop)
+  if ('clickThrough' in patch) setIgnoreMouse(next.clickThrough)
+  if ('launchAtLogin' in patch) applyLaunchAtLogin(next.launchAtLogin)
+  if ('sizePreset' in patch) applySizePreset(next.sizePreset)
+  broadcast(IPC.settingsChanged, next)
+}
+
+export function registerIpc(): void {
+  /* ------------------------------------------------------------- settings */
+  ipcMain.handle(IPC.settingsGet, () => getSettings())
+  ipcMain.handle(IPC.settingsUpdate, (_event, patch: Partial<AppSettings>) => {
+    const next = updateSettings(patch)
+    settingsChanged(next, patch)
+    return next
+  })
+
+  /* ------------------------------------------------------------ reminders */
+  ipcMain.handle(IPC.remindersList, () => listReminders())
+  ipcMain.handle(IPC.remindersUpdate, (_event, id: ReminderId, patch: Partial<Reminder>) => {
+    const next = updateReminder(id, patch)
+    broadcast(IPC.remindersStatusChanged, engine.status())
+    return next
+  })
+  ipcMain.handle(IPC.remindersReset, () => resetReminders())
+  ipcMain.handle(IPC.remindersStatus, () => engine.status())
+  ipcMain.handle(IPC.remindersPause, (_event, minutes: number | null) => {
+    const status = engine.pause(minutes)
+    broadcast(IPC.remindersStatusChanged, status)
+    return status
+  })
+  ipcMain.handle(IPC.remindersAck, (_event, action: ReminderAction) => {
+    engine.acknowledge(action.reminderId, action.action)
+    broadcast(IPC.statsChanged, getStats())
+  })
+
+  // Fired manually from the settings window so the user can preview a reminder.
+  ipcMain.handle(IPC.remindersFireNow, (_event, id: ReminderId) => {
+    const reminder = engine.preview(id)
+    if (!reminder) return
+    engine.fireReminder(reminder)
+  })
+
+  ipcMain.handle(IPC.statsGet, () => getStats())
+  ipcMain.handle(IPC.statsClear, () => {
+    const stats = clearHistory()
+    broadcast(IPC.statsChanged, stats)
+    return stats
+  })
+
+  /* --------------------------------------------------------------- window */
+  ipcMain.on(IPC.windowIgnoreMouse, (_event, ignore: boolean) => setIgnoreMouse(ignore))
+  ipcMain.on(IPC.windowAlwaysOnTop, (_event, value: boolean) => setAlwaysOnTop(value))
+  ipcMain.on(IPC.windowDragStart, (_event, point: { x: number; y: number }) => startDrag(point))
+  ipcMain.on(IPC.windowDragEnd, () => endPointerSession())
+  ipcMain.on(IPC.windowResizeStart, (_event, point: { x: number; y: number }) => startResize(point))
+  ipcMain.on(IPC.windowResizeEnd, () => endPointerSession())
+  ipcMain.on(IPC.windowSizePreset, (_event, preset: SizePreset) => applySizePreset(preset))
+  ipcMain.on(IPC.windowCorner, (_event, corner: Corner) => moveToCorner(corner))
+  ipcMain.on(IPC.windowSnap, () => snapToCorner())
+  ipcMain.on(IPC.windowShow, () => showAvatar())
+  ipcMain.on(IPC.windowHide, () => hideAvatar())
+  ipcMain.on(IPC.windowLeave, () => {
+    void leaveAvatarAtEdge((payload) => avatarSend(IPC.avatarMotion, payload))
+  })
+
+  /* ------------------------------------------------------------------ app */
+  ipcMain.handle(IPC.appVersion, () => app.getVersion())
+  ipcMain.on(IPC.appOpenSettings, () => createSettingsWindow())
+  ipcMain.on(IPC.appQuit, () => {
+    app.quit()
+  })
+  ipcMain.on(IPC.appReload, () => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.reload()
+  })
+
+  /* ---------------------------------------------------------------- model */
+  ipcMain.handle(IPC.modelInfo, () => modelInfo())
+  ipcMain.handle(IPC.modelPick, () => pickModelFile())
+  ipcMain.handle(IPC.modelBundled, () => useBundled())
+  ipcMain.handle(IPC.modelProcedural, () => useProcedural())
+  ipcMain.handle(IPC.modelLoadBytes, () => loadModelBytes())
+
+  /* ----------------------------------------------------------------- data */
+  ipcMain.handle(IPC.dataLocation, () => dbPath())
+  ipcMain.on('data:copy-path', () => clipboard.writeText(dbPath()))
+
+  /* -------------------------------------------------------------- avatar */
+  ipcMain.on(IPC.avatarPlay, (_event, payload: { state: AvatarState; message?: string }) => {
+    showAvatar()
+    avatarSend(IPC.avatarPlay, payload)
+  })
+
+  /* -------------------------------------------------------------- events */
+  engine.start((event) => {
+    if (event.type === 'fire') {
+      const payload = event.payload
+      void (async (): Promise<void> => {
+        const entered = await showReminderAtEdge((motion) => avatarSend(IPC.avatarMotion, motion))
+        if (!entered) return
+        avatarSend(IPC.remindersFired, payload)
+        broadcast(IPC.remindersStatusChanged, engine.status())
+      })()
+    } else if (event.type === 'celebrate') {
+      avatarSend(IPC.avatarPlay, { state: event.animation })
+      broadcast(IPC.statsChanged, getStats())
+    } else {
+      broadcast(IPC.remindersStatusChanged, event.payload)
+    }
+  })
+}
+
+export function sendToAvatar(channel: string, payload: unknown): void {
+  avatarSend(channel, payload)
+}
+
+export function notifyModel(info: ModelInfo): void {
+  broadcast(IPC.modelChanged, info)
+}
+
+export function openExternal(url: string): void {
+  void shell.openExternal(url)
+}

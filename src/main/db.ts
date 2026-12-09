@@ -1,0 +1,303 @@
+import Database from 'better-sqlite3'
+import { app } from 'electron'
+import { join } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { DEFAULT_REMINDERS, DEFAULT_SETTINGS, clampInterval } from '@shared/defaults'
+import type { AppSettings, DayStats, Reminder, ReminderId, Stats } from '@shared/types'
+
+type Row = Record<string, unknown>
+
+let db: Database.Database | null = null
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+  id               TEXT PRIMARY KEY,
+  label            TEXT NOT NULL,
+  blurb            TEXT NOT NULL DEFAULT '',
+  message          TEXT NOT NULL,
+  interval_minutes INTEGER NOT NULL,
+  duration_seconds INTEGER NOT NULL DEFAULT 30,
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  animation        TEXT NOT NULL,
+  accent           TEXT NOT NULL DEFAULT '#38bdf8',
+  glyph            TEXT NOT NULL DEFAULT '•'
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  reminder_id TEXT NOT NULL,
+  action      TEXT NOT NULL,
+  at          INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS events_at_idx ON events (at);
+
+CREATE TABLE IF NOT EXISTS runtime (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`
+
+export function initDb(): Database.Database {
+  if (db) return db
+
+  const dir = app.getPath('userData')
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+
+  db = new Database(join(dir, 'pixelmate.db'))
+  db.pragma('journal_mode = WAL')
+  db.pragma('foreign_keys = ON')
+  db.exec(SCHEMA)
+
+  const insertReminder = db.prepare(
+    `INSERT OR IGNORE INTO reminders
+       (id, label, blurb, message, interval_minutes, duration_seconds, enabled, animation, accent, glyph)
+     VALUES (@id, @label, @blurb, @message, @intervalMinutes, @durationSeconds, @enabled, @animation, @accent, @glyph)`
+  )
+  for (const reminder of DEFAULT_REMINDERS) {
+    insertReminder.run({ ...reminder, enabled: reminder.enabled ? 1 : 0 })
+  }
+
+  // One-time switch from the old code-built figure to the bundled human model.
+  const migrated = db.prepare("SELECT 1 FROM settings WHERE key = 'migration.bundledAvatar'").get()
+  if (!migrated) {
+    db.prepare(
+      `UPDATE settings SET value = '"bundled"' WHERE key = 'modelSource' AND value = '"procedural"'`
+    ).run()
+    db.prepare("INSERT INTO settings (key, value) VALUES ('migration.bundledAvatar', 'true')").run()
+  }
+
+  return db
+}
+
+function database(): Database.Database {
+  if (!db) throw new Error('Database used before initDb()')
+  return db
+}
+
+export function dbPath(): string {
+  return join(app.getPath('userData'), 'pixelmate.db')
+}
+
+/* ------------------------------------------------------------------ settings */
+
+export function getSettings(): AppSettings {
+  const rows = database().prepare('SELECT key, value FROM settings').all() as {
+    key: string
+    value: string
+  }[]
+
+  const stored: Row = {}
+  for (const row of rows) {
+    try {
+      stored[row.key] = JSON.parse(row.value)
+    } catch {
+      // Ignore a corrupt value rather than taking the whole app down.
+    }
+  }
+
+  return {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    quietHours: { ...DEFAULT_SETTINGS.quietHours, ...(stored.quietHours as object | undefined) }
+  } as AppSettings
+}
+
+export function updateSettings(patch: Partial<AppSettings>): AppSettings {
+  const next = { ...getSettings(), ...patch }
+  const stmt = database().prepare(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  )
+  const write = database().transaction((entries: [string, unknown][]) => {
+    for (const [key, value] of entries) stmt.run(key, JSON.stringify(value))
+  })
+  write(Object.entries(next))
+  return next
+}
+
+/* ----------------------------------------------------------------- reminders */
+
+function toReminder(row: Row): Reminder {
+  return {
+    id: row.id as ReminderId,
+    label: row.label as string,
+    blurb: row.blurb as string,
+    message: row.message as string,
+    intervalMinutes: row.interval_minutes as number,
+    durationSeconds: row.duration_seconds as number,
+    enabled: Boolean(row.enabled),
+    animation: row.animation as Reminder['animation'],
+    accent: row.accent as string,
+    glyph: row.glyph as string
+  }
+}
+
+export function listReminders(): Reminder[] {
+  const rows = database()
+    .prepare('SELECT * FROM reminders')
+    .all() as Row[]
+  const order = DEFAULT_REMINDERS.map((r) => r.id)
+  return rows
+    .map(toReminder)
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+}
+
+export function updateReminder(id: ReminderId, patch: Partial<Reminder>): Reminder[] {
+  const current = listReminders().find((r) => r.id === id)
+  if (!current) return listReminders()
+
+  const next: Reminder = {
+    ...current,
+    ...patch,
+    id,
+    intervalMinutes: clampInterval(patch.intervalMinutes ?? current.intervalMinutes),
+    durationSeconds: Math.min(3600, Math.max(5, Math.round(patch.durationSeconds ?? current.durationSeconds)))
+  }
+
+  database()
+    .prepare(
+      `UPDATE reminders SET
+         label = @label, blurb = @blurb, message = @message,
+         interval_minutes = @intervalMinutes, duration_seconds = @durationSeconds,
+         enabled = @enabled, animation = @animation, accent = @accent, glyph = @glyph
+       WHERE id = @id`
+    )
+    .run({
+      ...next,
+      enabled: next.enabled ? 1 : 0
+    })
+
+  return listReminders()
+}
+
+export function resetReminders(): Reminder[] {
+  const stmt = database().prepare(
+    `UPDATE reminders SET
+       label = @label, blurb = @blurb, message = @message,
+       interval_minutes = @intervalMinutes, duration_seconds = @durationSeconds,
+       enabled = @enabled, animation = @animation, accent = @accent, glyph = @glyph
+     WHERE id = @id`
+  )
+  database().transaction(() => {
+    for (const reminder of DEFAULT_REMINDERS) {
+      stmt.run({ ...reminder, enabled: reminder.enabled ? 1 : 0 })
+    }
+  })()
+  return listReminders()
+}
+
+/* -------------------------------------------------------------------- events */
+
+export function logEvent(reminderId: ReminderId, action: 'completed' | 'snoozed' | 'dismissed'): void {
+  database()
+    .prepare('INSERT INTO events (reminder_id, action, at) VALUES (?, ?, ?)')
+    .run(reminderId, action, Date.now())
+}
+
+function emptyDay(): DayStats {
+  return { completed: 0, snoozed: 0, dismissed: 0 }
+}
+
+function tally(where: string, params: unknown[] = []): DayStats {
+  const rows = database()
+    .prepare(`SELECT action, COUNT(*) AS n FROM events ${where} GROUP BY action`)
+    .all(...params) as { action: string; n: number }[]
+  const day = emptyDay()
+  for (const row of rows) {
+    if (row.action in day) day[row.action as keyof DayStats] = row.n
+  }
+  return day
+}
+
+function startOfToday(): number {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+export function getStats(): Stats {
+  const start = startOfToday()
+
+  const perReminder = emptyDay() as unknown as Record<ReminderId, number>
+  for (const reminder of DEFAULT_REMINDERS) perReminder[reminder.id] = 0
+  const perRows = database()
+    .prepare(
+      `SELECT reminder_id, COUNT(*) AS n FROM events
+       WHERE action = 'completed' AND at >= ?
+       GROUP BY reminder_id`
+    )
+    .all(start) as { reminder_id: ReminderId; n: number }[]
+  for (const row of perRows) {
+    if (row.reminder_id in perReminder) perReminder[row.reminder_id] = row.n
+  }
+
+  return {
+    today: tally('WHERE at >= ?', [start]),
+    total: tally(''),
+    streakDays: computeStreak(),
+    perReminder
+  }
+}
+
+function computeStreak(): number {
+  const rows = database()
+    .prepare(
+      `SELECT DISTINCT date(at / 1000, 'unixepoch', 'localtime') AS day
+       FROM events
+       WHERE action = 'completed'
+       ORDER BY day DESC
+       LIMIT 400`
+    )
+    .all() as { day: string }[]
+
+  if (rows.length === 0) return 0
+
+  const days = new Set(rows.map((r) => r.day))
+  const key = (d: Date): string => {
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  }
+
+  const cursor = new Date()
+  // A streak stays alive until the current day ends, so allow it to start yesterday.
+  if (!days.has(key(cursor))) cursor.setDate(cursor.getDate() - 1)
+
+  let streak = 0
+  while (days.has(key(cursor))) {
+    streak += 1
+    cursor.setDate(cursor.getDate() - 1)
+  }
+  return streak
+}
+
+export function clearHistory(): Stats {
+  database().prepare('DELETE FROM events').run()
+  return getStats()
+}
+
+/* ------------------------------------------------------------------- runtime */
+
+export function readRuntime<T>(key: string, fallback: T): T {
+  const row = database().prepare('SELECT value FROM runtime WHERE key = ?').get(key) as
+    | { value: string }
+    | undefined
+  if (!row) return fallback
+  try {
+    return JSON.parse(row.value) as T
+  } catch {
+    return fallback
+  }
+}
+
+export function writeRuntime(key: string, value: unknown): void {
+  database()
+    .prepare('INSERT INTO runtime (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, JSON.stringify(value))
+}

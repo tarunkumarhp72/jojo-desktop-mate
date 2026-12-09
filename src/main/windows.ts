@@ -1,0 +1,415 @@
+import { BrowserWindow, app, screen, shell } from 'electron'
+import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { SIZE_PRESETS } from '@shared/defaults'
+import type { Corner, SizePreset } from '@shared/types'
+import { getSettings, updateSettings } from './db'
+
+const MARGIN = 24
+
+let avatarWindow: BrowserWindow | null = null
+let settingsWindow: BrowserWindow | null = null
+
+const preload = (): string => join(__dirname, '../preload/index.js')
+
+function loadPage(win: BrowserWindow, page: 'avatar' | 'settings'): void {
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devUrl) {
+    void win.loadURL(`${devUrl}/${page}.html`)
+  } else {
+    void win.loadFile(join(__dirname, `../renderer/${page}.html`))
+  }
+}
+
+export function getAvatarWindow(): BrowserWindow | null {
+  return avatarWindow && !avatarWindow.isDestroyed() ? avatarWindow : null
+}
+
+export function getSettingsWindow(): BrowserWindow | null {
+  return settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null
+}
+
+function baseWindowOptions(): Electron.BrowserWindowConstructorOptions {
+  return {
+    show: false,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: preload(),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+      // The avatar is a local, trusted bundle; a drag surface needs pointer capture.
+      spellcheck: false
+    }
+  }
+}
+
+function cornerPosition(corner: Corner, size: { width: number; height: number }): { x: number; y: number } {
+  const area = screen.getPrimaryDisplay().workArea
+  const right = area.x + area.width - size.width - MARGIN
+  const bottom = area.y + area.height - size.height - MARGIN
+  const left = area.x + MARGIN
+  const top = area.y + MARGIN
+
+  switch (corner) {
+    case 'top-left':
+      return { x: left, y: top }
+    case 'top-right':
+      return { x: right, y: top }
+    case 'bottom-left':
+      return { x: left, y: bottom }
+    default:
+      return { x: right, y: bottom }
+  }
+}
+
+function clampToDisplays(x: number, y: number, size: { width: number; height: number }): { x: number; y: number } {
+  const display = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) })
+  const area = display.workArea
+  return {
+    x: Math.round(Math.min(Math.max(x, area.x - 8), area.x + area.width - size.width + 8)),
+    y: Math.round(Math.min(Math.max(y, area.y - 8), area.y + area.height - size.height + 8))
+  }
+}
+
+export function createAvatarWindow(): BrowserWindow {
+  if (getAvatarWindow()) return avatarWindow as BrowserWindow
+
+  const settings = getSettings()
+  const size = SIZE_PRESETS[settings.sizePreset]
+  const saved = settings.position
+  const position = saved ? clampToDisplays(saved.x, saved.y, size) : cornerPosition(settings.corner, size)
+
+  avatarWindow = new BrowserWindow({
+    ...baseWindowOptions(),
+    width: size.width,
+    height: size.height,
+    x: position.x,
+    y: position.y,
+    minWidth: 200,
+    minHeight: 300,
+    transparent: true,
+    frame: false,
+    hasShadow: false,
+    resizable: true,
+    movable: true,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    title: 'jojo-desktop-mate',
+    // Keep the window out of Alt+Tab on Windows while still allowing focus.
+    type: process.platform === 'win32' ? 'toolbar' : undefined
+  })
+
+  avatarWindow.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver')
+  avatarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  if (process.platform === 'darwin') avatarWindow.setWindowButtonVisibility(false)
+
+  // jojo-desktop-mate is a temporary reminder companion: stay hidden until a reminder
+  // (or an explicit user preview / tray action) asks it to appear.
+  avatarWindow.once('ready-to-show', () => {
+    if (settings.clickThrough) setIgnoreMouse(true)
+  })
+
+  avatarWindow.on('closed', () => {
+    avatarWindow = null
+  })
+
+  // Links inside the bubble must never navigate the avatar window.
+  avatarWindow.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  loadPage(avatarWindow, 'avatar')
+  return avatarWindow
+}
+
+export function createSettingsWindow(): BrowserWindow {
+  const existing = getSettingsWindow()
+  if (existing) {
+    if (existing.isMinimized()) existing.restore()
+    existing.show()
+    existing.focus()
+    return existing
+  }
+
+  settingsWindow = new BrowserWindow({
+    ...baseWindowOptions(),
+    width: 1080,
+    height: 760,
+    minWidth: 900,
+    minHeight: 640,
+    backgroundColor: '#0a0f0d',
+    frame: true,
+    autoHideMenuBar: true,
+    title: 'jojo-desktop-mate',
+    icon: iconPath(),
+    show: false
+  })
+
+  settingsWindow.once('ready-to-show', () => settingsWindow?.show())
+  settingsWindow.on('closed', () => {
+    settingsWindow = null
+  })
+  loadPage(settingsWindow, 'settings')
+  return settingsWindow
+}
+
+export function iconPath(): string | undefined {
+  const candidates = app.isPackaged
+    ? [join(process.resourcesPath, 'icon.png')]
+    : [join(app.getAppPath(), 'resources/icon.png'), join(__dirname, '../../resources/icon.png')]
+  return candidates.find((p) => existsSync(p))
+}
+
+export function trayIconPath(): string | undefined {
+  const candidates = app.isPackaged
+    ? [join(process.resourcesPath, 'tray.png')]
+    : [join(app.getAppPath(), 'resources/tray.png'), join(__dirname, '../../resources/tray.png')]
+  return candidates.find((p) => existsSync(p))
+}
+
+export function setIgnoreMouse(ignore: boolean): void {
+  const win = getAvatarWindow()
+  if (!win) return
+  // `forward` keeps mousemove flowing so the renderer can notice when the cursor
+  // is back over the avatar and hand control back to the window.
+  win.setIgnoreMouseEvents(ignore, { forward: true })
+}
+
+export function setAlwaysOnTop(value: boolean): void {
+  const win = getAvatarWindow()
+  if (!win) return
+  win.setAlwaysOnTop(value, 'screen-saver')
+}
+
+export function showAvatar(): void {
+  const win = getAvatarWindow() ?? createAvatarWindow()
+  win.showInactive()
+  if (getSettings().clickThrough) setIgnoreMouse(true)
+}
+
+export function hideAvatar(): void {
+  getAvatarWindow()?.hide()
+}
+
+/* --------------------------------- reminder choreography --------------------------------- */
+
+export type AvatarWalkDirection = 'left' | 'right'
+export type AvatarMotionPayload = {
+  phase: 'enter' | 'stop' | 'exit' | 'hidden'
+  direction?: AvatarWalkDirection
+}
+
+let motionRun = 0
+let motionTimer: NodeJS.Timeout | null = null
+let motionFinish: (() => void) | null = null
+
+function stopMotionTimer(): void {
+  if (motionTimer) clearInterval(motionTimer)
+  motionTimer = null
+}
+
+function cancelMotion(): void {
+  stopMotionTimer()
+  motionFinish?.()
+  motionFinish = null
+}
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+}
+
+function slideWindowX(win: BrowserWindow, toX: number, durationMs: number, run: number): Promise<void> {
+  const fromX = win.getBounds().x
+  const started = Date.now()
+  stopMotionTimer()
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      stopMotionTimer()
+      if (motionFinish === finish) motionFinish = null
+      resolve()
+    }
+    motionFinish = finish
+    motionTimer = setInterval(() => {
+      if (run !== motionRun || win.isDestroyed()) {
+        finish()
+        return
+      }
+      const progress = Math.min(1, (Date.now() - started) / durationMs)
+      win.setPosition(Math.round(fromX + (toX - fromX) * easeInOut(progress)), win.getBounds().y)
+      if (progress >= 1) finish()
+    }, 16)
+  })
+}
+
+function reminderDisplay(win: BrowserWindow): Electron.Display {
+  const cursor = screen.getCursorScreenPoint()
+  return win.isVisible() ? screen.getDisplayMatching(win.getBounds()) : screen.getDisplayNearestPoint(cursor)
+}
+
+function edgeGeometry(win: BrowserWindow): { leftX: number; rightX: number; bottomY: number; startLeftX: number; startRightX: number } {
+  const area = reminderDisplay(win).workArea
+  const bounds = win.getBounds()
+  const margin = 12
+  const bottomY = Math.round(area.y + area.height - bounds.height - margin)
+  return {
+    leftX: Math.round(area.x + margin),
+    rightX: Math.round(area.x + area.width - bounds.width - margin),
+    bottomY,
+    startLeftX: Math.round(area.x - bounds.width - 4),
+    startRightX: Math.round(area.x + area.width + 4)
+  }
+}
+
+export async function showReminderAtEdge(
+  sendMotion: (payload: AvatarMotionPayload) => void
+): Promise<AvatarWalkDirection | null> {
+  const win = getAvatarWindow() ?? createAvatarWindow()
+  const run = ++motionRun
+  cancelMotion()
+  const geometry = edgeGeometry(win)
+  const leftToRight = Math.random() < 0.5
+  const direction: AvatarWalkDirection = leftToRight ? 'right' : 'left'
+  const startX = leftToRight ? geometry.startLeftX : geometry.startRightX
+  const endX = leftToRight ? geometry.rightX : geometry.leftX
+
+  win.setPosition(startX, geometry.bottomY)
+  win.showInactive()
+  if (getSettings().clickThrough) setIgnoreMouse(true)
+  sendMotion({ phase: 'enter', direction })
+  await slideWindowX(win, endX, 4200, run)
+  if (run !== motionRun) return null
+  sendMotion({ phase: 'stop', direction })
+  return direction
+}
+
+export async function leaveAvatarAtEdge(sendMotion: (payload: AvatarMotionPayload) => void): Promise<void> {
+  const win = getAvatarWindow()
+  if (!win) return
+  const run = ++motionRun
+  cancelMotion()
+  const geometry = edgeGeometry(win)
+  const bounds = win.getBounds()
+  const atLeft = bounds.x + bounds.width / 2 < (reminderDisplay(win).workArea.x + reminderDisplay(win).workArea.width / 2)
+  const direction: AvatarWalkDirection = atLeft ? 'right' : 'left'
+  const exitX = atLeft ? geometry.startLeftX : geometry.startRightX
+
+  sendMotion({ phase: 'exit', direction })
+  await slideWindowX(win, exitX, 1800, run)
+  if (run !== motionRun) return
+  win.hide()
+  sendMotion({ phase: 'hidden' })
+}
+
+export function toggleAvatar(): boolean {
+  const win = getAvatarWindow()
+  if (!win) {
+    createAvatarWindow()
+    return true
+  }
+  if (win.isVisible()) {
+    win.hide()
+    return false
+  }
+  win.showInactive()
+  return true
+}
+
+export function applySizePreset(preset: SizePreset): void {
+  const win = getAvatarWindow()
+  const size = SIZE_PRESETS[preset]
+  updateSettings({ sizePreset: preset })
+
+  if (!win) {
+    const settings = getSettings()
+    updateSettings({ position: cornerPosition(settings.corner, size) })
+    return
+  }
+
+  const bounds = win.getBounds()
+  const position = clampToDisplays(bounds.x, bounds.y + bounds.height - size.height, size)
+  win.setBounds({ ...position, ...size })
+  updateSettings({ position })
+}
+
+export function moveToCorner(corner: Corner): void {
+  const win = getAvatarWindow()
+  updateSettings({ corner })
+  if (!win) return
+  const bounds = win.getBounds()
+  const position = cornerPosition(corner, { width: bounds.width, height: bounds.height })
+  win.setPosition(position.x, position.y, true)
+  updateSettings({ position })
+}
+
+export function snapToCorner(): void {
+  moveToCorner(getSettings().corner)
+}
+
+type PointerSession = { kind: 'drag' } | { kind: 'resize'; bounds: Electron.Rectangle }
+
+let pointerSession: PointerSession | null = null
+let pointerTimer: NodeJS.Timeout | null = null
+
+function cursorPoint(): { x: number; y: number } {
+  const point = screen.getCursorScreenPoint()
+  return { x: Math.round(point.x), y: Math.round(point.y) }
+}
+
+export function startDrag(point: { x: number; y: number }): void {
+  const win = getAvatarWindow()
+  if (!win) return
+  const bounds = win.getBounds()
+  const offset = { x: point.x - bounds.x, y: point.y - bounds.y }
+  pointerSession = { kind: 'drag' }
+
+  stopPointerTimer()
+  pointerTimer = setInterval(() => {
+    const cursor = cursorPoint()
+    const target = clampToDisplays(cursor.x - offset.x, cursor.y - offset.y, {
+      width: bounds.width,
+      height: bounds.height
+    })
+    win.setPosition(target.x, target.y)
+  }, 16)
+}
+
+export function startResize(point: { x: number; y: number }): void {
+  const win = getAvatarWindow()
+  if (!win) return
+  const bounds = win.getBounds()
+  const anchor = { right: bounds.x + bounds.width, top: bounds.y }
+  const start = { x: point.x, y: point.y }
+  pointerSession = { kind: 'resize', bounds }
+
+  stopPointerTimer()
+  pointerTimer = setInterval(() => {
+    const cursor = cursorPoint()
+    const width = Math.round(
+      Math.min(720, Math.max(200, bounds.width - (cursor.x - start.x)))
+    )
+    const aspect = bounds.height / bounds.width
+    const height = Math.round(Math.min(900, Math.max(300, width * aspect)))
+    win.setBounds({ x: anchor.right - width, y: anchor.top, width, height })
+  }, 16)
+}
+
+function stopPointerTimer(): void {
+  if (pointerTimer) clearInterval(pointerTimer)
+  pointerTimer = null
+}
+
+export function endPointerSession(): void {
+  stopPointerTimer()
+  const win = getAvatarWindow()
+  if (win && pointerSession) {
+    const bounds = win.getBounds()
+    updateSettings({ position: { x: bounds.x, y: bounds.y } })
+  }
+  pointerSession = null
+}

@@ -1,0 +1,39 @@
+node_modules/
+out/
+release/
+dist/
+.vite/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local-only source material and generated scratch
+new-avatar-content/
+.code-review-graph/
+screen*.png
+shown.png
+hidden.png
+shown-again.png
+snapshot-output.json
+canvas-snapshot.png
+electron-avatar.png
+app.log
+app.err.log
+dev.log
+dev.err.log
+preview.log
+preview.err.log
+playwright-report/
+.playwright-mcp/
+preview-dist/
+__pycache__/
+*.py[cod]
+*.tmp
+*.tmp.glb
+
+# Local secrets / machine-specific settings
+.env
+.env.*
+!.env.example
+# Local editor / agent settings
+.claude/
