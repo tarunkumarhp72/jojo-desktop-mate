@@ -1,0 +1,58 @@
+import type { AvatarChoice } from './types'
+
+export interface AvatarDefinition {
+  id: AvatarChoice
+  label: string
+  description: string
+  tag: string
+  file: string
+  /** Y-axis rotation (radians) to orient the model's front toward +Z (the camera). */
+  facingRotationY: number
+}
+
+export const AVATAR_CATALOG: AvatarDefinition[] = [
+  {
+    id: 'girl',
+    label: 'Girl',
+    description: 'Stylish full-body companion',
+    tag: 'Built in',
+    file: 'character.glb',
+    facingRotationY: 0
+  },
+  {
+    id: 'boy',
+    label: 'Vanguard Boy',
+    description: 'Armored sci-fi companion',
+    tag: 'Built in',
+    file: 'character-boy.glb',
+    facingRotationY: Math.PI
+  },
+  {
+    id: 'boy-casual',
+    label: 'Casual Boy',
+    description: 'Everyday full-body companion',
+    tag: 'Built in',
+    file: 'character-boy-casual.glb',
+    facingRotationY: 0
+  },
+  {
+    id: 'xbot',
+    label: 'Cyber Bot',
+    description: 'Sleek futuristic android',
+    tag: 'Built in',
+    file: 'character-xbot.glb',
+    facingRotationY: 0
+  },
+  {
+    id: 'robot',
+    label: 'Expressive Bot',
+    description: 'Playful animated robot mate',
+    tag: 'Built in',
+    file: 'character-robot.glb',
+    facingRotationY: 0
+  }
+]
+
+export function getAvatarDefinition(choice: AvatarChoice | undefined): AvatarDefinition {
+  return AVATAR_CATALOG.find((item) => item.id === choice) ?? AVATAR_CATALOG[0]
+}

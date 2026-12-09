@@ -35,7 +35,7 @@ export interface Reminder {
 
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type SizePreset = 'small' | 'medium' | 'large'
-export type AvatarChoice = 'boy' | 'girl'
+export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'xbot' | 'robot'
 
 export interface QuietHours {
   enabled: boolean

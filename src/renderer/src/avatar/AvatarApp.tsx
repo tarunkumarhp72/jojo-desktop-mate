@@ -87,11 +87,10 @@ export function AvatarApp() {
     return <div className="h-full w-full" />
   }
 
-  const speech = Boolean(settings.showBubble && bubble)
-
   return (
     <div className="relative h-full w-full overflow-hidden" data-avatar-state={state}>
-      <div className={speech ? 'absolute inset-x-0 bottom-0 top-[150px]' : 'absolute inset-0'}>
+      {/* Keep the 3D canvas bounds fixed so showing/hiding the speech bubble never shifts the avatar vertically. */}
+      <div className="absolute inset-x-0 bottom-0 top-[150px]">
         <AvatarStage
           state={state}
           modelSource={settings.modelSource}

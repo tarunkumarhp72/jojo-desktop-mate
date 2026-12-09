@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { AvatarState, AppSettings } from '@shared/types'
+import { getAvatarDefinition } from '@shared/avatars'
 import { ProceduralHuman } from './ProceduralHuman'
 import { OVERLAY_STATES, applyOverlay, findRig } from './boneOverlay'
 
@@ -13,8 +14,8 @@ const CLIP_HINTS: Record<AvatarState, string[]> = {
   drinking: ['drink', 'water', 'bottle', 'sip'],
   stretching: ['stretch', 'reach', 'yoga'],
   standing: ['stand', 'ready', 'getup', 'get up'],
-  talking: ['talk', 'speak', 'gesture', 'explain'],
-  happy: ['happy', 'cheer', 'clap', 'celebrate', 'laugh'],
+  talking: ['talk', 'speak', 'gesture', 'explain', 'yes', 'agree'],
+  happy: ['happy', 'cheer', 'clap', 'celebrate', 'laugh', 'dance', 'thumbsup'],
   thinking: ['think', 'ponder', 'consider'],
   sitting: ['sit', 'chair', 'seated'],
   waving: ['wave', 'waving', 'hello', 'greet', 'salute']
@@ -46,7 +47,7 @@ function useGltf(
         if (!bytes) throw new Error('The selected model file could not be read.')
         buffer = bytes.buffer
       } else {
-        const modelFile = avatarChoice === 'boy' ? 'character-boy.glb' : 'character.glb'
+        const modelFile = getAvatarDefinition(avatarChoice).file
         const response = await fetch(`./models/${modelFile}`)
         if (!response.ok) throw new Error(`No bundled model at public/models/${modelFile}`)
         buffer = await response.arrayBuffer()
@@ -90,8 +91,11 @@ function groundPosed(scene: THREE.Object3D): void {
 }
 
 /** Normalises any humanoid GLB to 1.78 m tall with the feet on the floor. */
-function prepareScene(source: THREE.Object3D): THREE.Group {
+function prepareScene(source: THREE.Object3D, facingRotationY = 0): THREE.Group {
   const scene = cloneSkeleton(source) as THREE.Group
+  if (facingRotationY !== 0) {
+    scene.rotation.y += facingRotationY
+  }
   scene.updateWorldMatrix(true, true)
 
   // Skinned meshes report unreliable boxes (bind-space geometry under a scaled
@@ -141,7 +145,11 @@ function GltfCharacter({
   const actions = useRef<Partial<Record<AvatarState, THREE.AnimationAction>>>({})
   const active = useRef<THREE.AnimationAction | null>(null)
 
-  const prepared = useMemo(() => (asset ? prepareScene(asset.scene) : null), [asset])
+  const facingRotationY = source === 'bundled' ? getAvatarDefinition(avatarChoice).facingRotationY : 0
+  const prepared = useMemo(
+    () => (asset ? prepareScene(asset.scene, facingRotationY) : null),
+    [asset, facingRotationY]
+  )
 
   useEffect(() => {
     if (!prepared || !asset) return
@@ -201,13 +209,20 @@ function GltfCharacter({
 
   useEffect(() => {
     const next = actions.current[state] ?? actions.current.idle
-    if (!next || next === active.current) return
+    const prev = active.current
+    if (!next || next === prev) return
+    next.stopFading()
+    next.enabled = true
     next.reset()
     next.setEffectiveTimeScale(1)
     next.setEffectiveWeight(1)
-    next.fadeIn(0.35)
-    next.play()
-    active.current?.fadeOut(0.35)
+    if (prev) {
+      prev.stopFading()
+      prev.crossFadeTo(next, 0.3, false)
+      next.play()
+    } else {
+      next.play()
+    }
     active.current = next
     // Re-run once the model has loaded: a reminder may set the state before the GLB arrives.
   }, [state, prepared])

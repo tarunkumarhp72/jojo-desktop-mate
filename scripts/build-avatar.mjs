@@ -13,7 +13,9 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = join(root, 'new-avatar-content', 'glb')
-const outFile = join(root, 'src', 'renderer', 'public', 'models', 'character.glb')
+const outFile = process.argv[2]
+  ? join(root, process.argv[2])
+  : join(root, 'src', 'renderer', 'public', 'models', 'character.glb')
 
 const BASE = 'Breathing Idle.glb'
 const CLIPS = [
