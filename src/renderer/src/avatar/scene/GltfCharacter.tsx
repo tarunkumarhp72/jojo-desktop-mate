@@ -283,23 +283,13 @@ function GltfCharacter({
         const handPos = rig.rightHand.getWorldPosition(new THREE.Vector3())
         const handWorldQuat = rig.rightHand.getWorldQuaternion(new THREE.Quaternion())
         const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion())
-        // Anchor in palm center (halfway to middle knuckle when finger bone exists)
-        let palmPos: THREE.Vector3
-        if (rig.rightMiddle1) {
-          const midPos = rig.rightMiddle1.getWorldPosition(new THREE.Vector3())
-          palmPos = handPos.clone().lerp(midPos, 0.5)
-        } else {
-          palmPos = handPos.clone().add(new THREE.Vector3(0.012, 0.045, 0.022).applyQuaternion(handWorldQuat))
-        }
-        const parentLocal = parent.worldToLocal(palmPos)
-        glass.current.position.copy(parentLocal)
+        // Lock the bottle rigidly inside the curled fist (palm center + thumb-side cap).
+        const fistOffset = new THREE.Vector3(0.022, 0.062, 0.006).applyQuaternion(handWorldQuat)
+        glass.current.position.copy(parent.worldToLocal(handPos.clone().add(fistOffset)))
 
-        const sipping = t >= 1.25 && t <= 2.75
-        const axis = sipping
-          ? new THREE.Vector3(0.38, 0.8, -0.46).normalize()
-          : new THREE.Vector3(0.04, 0.99, 0.08).normalize()
-        const worldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
-        glass.current.quaternion.copy(parentWorldQuat.clone().invert().multiply(worldQuat))
+        const bottleLocalQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0))
+        const bottleWorldQuat = handWorldQuat.clone().multiply(bottleLocalQuat)
+        glass.current.quaternion.copy(parentWorldQuat.clone().invert().multiply(bottleWorldQuat))
       }
     }
   })
