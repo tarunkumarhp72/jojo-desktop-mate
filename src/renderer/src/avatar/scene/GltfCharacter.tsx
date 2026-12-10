@@ -275,24 +275,29 @@ function GltfCharacter({
     if (group.current) group.current.position.y = result.bounce
 
     if (glass.current) {
-      const showGlass = state === 'drinking' || result.bottle
+      const t = active.current?.time ?? drinkingTime.current
+      const showGlass = (state === 'drinking' && t >= 0.15 && t <= 4.6) || result.bottle
       glass.current.visible = showGlass
       if (showGlass) {
         const parent = glass.current.parent!
         const handPos = rig.rightHand.getWorldPosition(new THREE.Vector3())
         const handWorldQuat = rig.rightHand.getWorldQuaternion(new THREE.Quaternion())
         const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion())
-        // Hold the glass in the palm, not floating in front of it.
-        const handLocalGrip = new THREE.Vector3(0.012, 0.018, 0.032).applyQuaternion(handWorldQuat)
-        const glassPosWorld = handPos.clone().add(handLocalGrip)
-        const parentLocal = parent.worldToLocal(glassPosWorld.clone())
+        // Anchor in palm center (halfway to middle knuckle when finger bone exists)
+        let palmPos: THREE.Vector3
+        if (rig.rightMiddle1) {
+          const midPos = rig.rightMiddle1.getWorldPosition(new THREE.Vector3())
+          palmPos = handPos.clone().lerp(midPos, 0.5)
+        } else {
+          palmPos = handPos.clone().add(new THREE.Vector3(0.012, 0.045, 0.022).applyQuaternion(handWorldQuat))
+        }
+        const parentLocal = parent.worldToLocal(palmPos)
         glass.current.position.copy(parentLocal)
 
-        const t = active.current?.time ?? drinkingTime.current
-        const sipping = t >= 1.3 && t <= 2.65
+        const sipping = t >= 1.25 && t <= 2.75
         const axis = sipping
-          ? new THREE.Vector3(0.12, 0.96, -0.12).normalize()
-          : new THREE.Vector3(0.02, 1, 0.03).normalize()
+          ? new THREE.Vector3(0.38, 0.8, -0.46).normalize()
+          : new THREE.Vector3(0.04, 0.99, 0.08).normalize()
         const worldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
         glass.current.quaternion.copy(parentWorldQuat.clone().invert().multiply(worldQuat))
       }
@@ -348,30 +353,25 @@ const Chair = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
 
 const WaterGlass = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
   <group ref={ref} visible={false}>
-    {/* short transparent tumbler; local +y runs bottom -> rim */}
-    <mesh position={[0, 0, 0]}>
-      <cylinderGeometry args={[0.032, 0.027, 0.12, 32, 1, true]} />
-      <meshPhysicalMaterial
-        color="#eaf8ff"
-        roughness={0.06}
-        transmission={0.92}
-        thickness={0.015}
-        ior={1.45}
-        transparent
-        opacity={0.55}
-      />
+    {/* Clearly visible sport water bottle (no WebGL transmission so it never vanishes on transparent windows). */}
+    <mesh position={[0, -0.005, 0]}>
+      <cylinderGeometry args={[0.03, 0.03, 0.14, 24]} />
+      <meshStandardMaterial color="#38bdf8" roughness={0.22} metalness={0.08} transparent opacity={0.92} />
     </mesh>
-    <mesh position={[0, -0.055, 0]} rotation={[Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[0.026, 32]} />
-      <meshPhysicalMaterial color="#eaf8ff" roughness={0.05} transmission={0.9} transparent opacity={0.5} />
+    {/* Grip band */}
+    <mesh position={[0, -0.01, 0]}>
+      <cylinderGeometry args={[0.0315, 0.0315, 0.044, 24]} />
+      <meshStandardMaterial color="#0284c7" roughness={0.4} metalness={0.05} />
     </mesh>
-    <mesh position={[0, 0.01, 0]}>
-      <cylinderGeometry args={[0.028, 0.028, 0.075, 32]} />
-      <meshPhysicalMaterial color="#a8dcf5" roughness={0.1} transmission={0.45} thickness={0.03} transparent opacity={0.75} />
+    {/* Tapered shoulder */}
+    <mesh position={[0, 0.078, 0]}>
+      <cylinderGeometry args={[0.015, 0.03, 0.026, 24]} />
+      <meshStandardMaterial color="#38bdf8" roughness={0.22} metalness={0.08} transparent opacity={0.92} />
     </mesh>
-    <mesh position={[0, 0.061, 0]} rotation={[Math.PI / 2, 0, 0]}>
-      <torusGeometry args={[0.032, 0.0025, 8, 32]} />
-      <meshStandardMaterial color="#ffffff" roughness={0.12} transparent opacity={0.75} />
+    {/* Cap */}
+    <mesh position={[0, 0.101, 0]}>
+      <cylinderGeometry args={[0.016, 0.016, 0.024, 20]} />
+      <meshStandardMaterial color="#18181b" roughness={0.35} metalness={0.2} />
     </mesh>
   </group>
 )

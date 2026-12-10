@@ -349,9 +349,9 @@ def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
     k_reach_arm = v(-0.22, -0.78, 0.38)
     k_reach_fore = v(-0.08, -0.35, 0.88)
     # Elbow stays forward-down in front of chest; forearm angles up & inward toward mouth.
-    k_sip_arm = v(-0.24, -0.18, 0.88)
-    k_sip_fore = v(0.32, 0.85, 0.40)
-    k_sip_fore_tilt = v(0.28, 0.72, 0.56)
+    k_sip_arm = v(-0.20, -0.10, 0.92)
+    k_sip_fore = v(0.28, 0.88, 0.36)
+    k_sip_fore_tilt = v(0.24, 0.82, 0.50)
 
     if t < 1.0:  # reach
         u = t / 1.0
@@ -499,10 +499,20 @@ def pose_thinking(t: float, dur: float) -> tuple[dict, dict]:
 
 
 def pose_sitting(t: float, dur: float) -> tuple[dict, dict]:
-    u = smooth(min(1.0, t / (dur * 0.55)))
+    # Phase 1: sit down slouched (wrong posture), Phase 2: hold slouch briefly,
+    # Phase 3: straighten spine, roll shoulders back, level chin (correct posture),
+    # Phase 4: hold upright posture (LoopOnce + clampWhenFinished holds final frame).
+    sit_u = smooth(min(1.0, t / 0.65))
+    slouch_in = smooth(min(1.0, t / 0.65))
+    if t < 1.45:
+        correct_u = 0.0
+    elif t < 2.45:
+        correct_u = smooth((t - 1.45) / 1.0)
+    else:
+        correct_u = 1.0
+
     pose = base_pose()
 
-    # Sit down into an invisible chair; thighs forward, shins down.
     rest_r = list(ARMS_DOWN_RIGHT)
     rest_l = list(ARMS_DOWN_LEFT)
     rest_rf = list(ARMS_DOWN_RIGHT_FORE)
@@ -513,19 +523,39 @@ def pose_sitting(t: float, dur: float) -> tuple[dict, dict]:
     sit_rf = v(-0.06, -0.98, 0.05)
     sit_lf = v(0.06, -0.98, 0.05)
 
-    pose[R_LEG] = blend(v(-0.10, -0.98, 0.05), sit_r, u)
-    pose[R_SHIN] = blend(v(-0.08, -0.98, 0.04), sit_rf, u)
-    pose[L_LEG] = blend(v(0.10, -0.98, 0.05), sit_l, u)
-    pose[L_SHIN] = blend(v(0.08, -0.98, 0.04), sit_lf, u)
+    pose[R_LEG] = blend(v(-0.10, -0.98, 0.05), sit_r, sit_u)
+    pose[R_SHIN] = blend(v(-0.08, -0.98, 0.04), sit_rf, sit_u)
+    pose[L_LEG] = blend(v(0.10, -0.98, 0.05), sit_l, sit_u)
+    pose[L_SHIN] = blend(v(0.08, -0.98, 0.04), sit_lf, sit_u)
     pose[R_FOOT] = v(0.0, -1.0, 0.0)
     pose[L_FOOT] = v(0.0, -1.0, 0.0)
 
-    pose[R_ARM] = blend(rest_r, v(-0.16, -0.88, 0.12), u)
-    pose[R_FORE] = blend(rest_rf, v(-0.20, -0.55, 0.30), u)
-    pose[L_ARM] = blend(rest_l, v(0.16, -0.88, 0.12), u)
-    pose[L_FORE] = blend(rest_lf, v(0.20, -0.55, 0.30), u)
+    # Slouched arms droop forward; upright arms pull shoulders back cleanly.
+    arm_slouch_r = v(-0.12, -0.84, 0.30)
+    arm_slouch_l = v(0.12, -0.84, 0.30)
+    arm_good_r = v(-0.18, -0.92, 0.04)
+    arm_good_l = v(0.18, -0.92, 0.04)
 
-    return pose, {"hips_down": 0.42 * u, "hips_lateral": 0.0, "hips_up": 0.0}
+    fore_slouch_r = v(-0.16, -0.45, 0.42)
+    fore_slouch_l = v(0.16, -0.45, 0.42)
+    fore_good_r = v(-0.18, -0.62, 0.30)
+    fore_good_l = v(0.18, -0.62, 0.30)
+
+    pose[R_ARM] = blend(rest_r, blend(arm_slouch_r, arm_good_r, correct_u), sit_u)
+    pose[L_ARM] = blend(rest_l, blend(arm_slouch_l, arm_good_l, correct_u), sit_u)
+    pose[R_FORE] = blend(rest_rf, blend(fore_slouch_r, fore_good_r, correct_u), sit_u)
+    pose[L_FORE] = blend(rest_lf, blend(fore_slouch_l, fore_good_l, correct_u), sit_u)
+
+    spine_forward = 0.42 * slouch_in * (1.0 - correct_u) - 0.06 * correct_u
+    head_x = 0.48 * slouch_in * (1.0 - correct_u) - 0.05 * correct_u
+
+    return pose, {
+        "hips_down": 0.42 * sit_u,
+        "hips_lateral": 0.0,
+        "hips_up": 0.0,
+        "spine_forward": spine_forward,
+        "head_x": head_x,
+    }
 
 
 def pose_waving(t: float, dur: float) -> tuple[dict, dict]:
@@ -566,11 +596,12 @@ def apply_pose(pose: dict, extras: dict) -> None:
         up=float(extras.get("hips_up", 0.0)),
     )
 
-    # Keep spine upright; slight counter-sway for life, counter-rotation in walk.
+    # Keep spine upright; slight counter-sway for life, or forward/upright for posture check.
     spine_sway = float(extras.get("hips_lateral", 0.0)) * -0.4
-    aim_app(SPINE, SPINE1, v(spine_sway * 0.3, 1.0, 0.02))
-    aim_app(SPINE1, SPINE2, v(spine_sway * 0.2, 1.0, 0.02))
-    aim_app(SPINE2, NECK, v(spine_sway * 0.1, 1.0, -0.01))
+    spine_fwd = float(extras.get("spine_forward", 0.0))
+    aim_app(SPINE, SPINE1, v(spine_sway * 0.3, 1.0, 0.02 + spine_fwd * 0.45))
+    aim_app(SPINE1, SPINE2, v(spine_sway * 0.2, 1.0, 0.02 + spine_fwd * 0.35))
+    aim_app(SPINE2, NECK, v(spine_sway * 0.1, 1.0, -0.01 + spine_fwd * 0.25))
 
     if R_LEG in pose:
         aim_app(R_LEG, R_SHIN, pose[R_LEG])
