@@ -65,7 +65,7 @@ function ReminderForm({
     <Card className="p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
             Task title
           </label>
           <TextField
@@ -75,7 +75,7 @@ function ReminderForm({
           />
         </div>
         <div>
-          <label className="mb-1 block text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
             Short description
           </label>
           <TextField
@@ -88,7 +88,7 @@ function ReminderForm({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
             Avatar animation
           </label>
           <select
@@ -105,7 +105,7 @@ function ReminderForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
             Interval
           </label>
           <NumberField
@@ -118,7 +118,7 @@ function ReminderForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
             Duration
           </label>
           <NumberField
@@ -132,7 +132,7 @@ function ReminderForm({
       </div>
 
       <div className="mt-3">
-        <label className="mb-1 block text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+        <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
           Companion message
         </label>
         <TextField
@@ -144,7 +144,7 @@ function ReminderForm({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">Accent</span>
+          <span className="text-[11.5px] font-medium text-sand-500">Accent</span>
           <div className="flex gap-1.5">
             {ACCENTS.map((color) => (
               <button
@@ -196,16 +196,15 @@ export function Reminders({ data }: { data: DeskData }) {
   return (
     <>
       <PanelHeader
-        eyebrow="Reminder engine"
-        title="Your daily rhythm"
-        description="Create custom tasks, edit intervals and wording, or toggle built-in habits. Changes apply immediately."
+        title="Reminders"
+        description="How often each reminder fires and what the avatar says. Changes apply immediately."
         actions={
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={() => void data.resetReminders()}>
               Reset defaults
             </Button>
             <Button variant="solid" onClick={() => { setCreating((v) => !v); setEditingId(null) }}>
-              {creating ? 'Close' : '+ New task'}
+              {creating ? 'Close' : 'New reminder'}
             </Button>
           </div>
         }
@@ -264,11 +263,8 @@ export function Reminders({ data }: { data: DeskData }) {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-[13.5px] font-semibold text-sand-100">{reminder.label}</h2>
-                        <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-sand-400">
-                          {reminder.animation}
-                        </span>
                         {isCustom && (
-                          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-wider text-sand-300">
+                          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10.5px] font-medium text-sand-300">
                             Custom
                           </span>
                         )}
@@ -295,7 +291,7 @@ export function Reminders({ data }: { data: DeskData }) {
                   <div className="mt-3.5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
                     <div>
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="text-[10.5px] font-medium uppercase tracking-[0.12em] text-sand-500">
+                        <span className="text-[11.5px] font-medium text-sand-500">
                           Every
                         </span>
                         <div className="flex gap-1">
@@ -343,7 +339,7 @@ export function Reminders({ data }: { data: DeskData }) {
 
                   <div className="mt-3 flex items-center gap-2">
                     <div className="flex-1">
-                      <label className="mb-1 block text-[10px] font-medium uppercase tracking-[0.12em] text-sand-500">
+                      <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
                         What I say
                       </label>
                       <TextField

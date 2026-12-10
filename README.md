@@ -52,14 +52,15 @@ Useful scripts:
 
 ## Rebuilding Avatars (Optional)
 
-If you want to tweak the Blender animations (`scripts/blender/build_animations.py`) using Blender 5.x:
+The five reminder actions (drink water, stretch, stand up, posture check, eye break) are retargeted from motion-capture clips in `scripts/blender/motions/` (generated with Tripo text-to-motion). `scripts/blender/build_animations.py` aims each Mixamo bone along the captured direction, adds hand IK (bottle to mouth, hand over the eyes) and a few per-clip tweaks. Rebuild every humanoid avatar with Blender 5.x:
 
 ```powershell
-blender -b -P scripts/blender/build_animations.py
-blender -b -P scripts/blender/build_full_animations.py
-blender -b -P scripts/blender/build_boy_animations.py
-node scripts/build-avatar.mjs src/renderer/public/models/character-boy-casual.glb
+blender -b -P scripts/blender/build_all_avatars.py -- girl boy woman xbot boy-casual
 ```
+
+Source rigs (`Michelle.glb`, `Soldier-clean.glb`, `Woman_01-rigged.glb`) are kept in `scripts/blender/sources/`; boy-casual also needs the local `new-avatar-content/` folder. The woman's skin weights are cleaned by `scripts/blender/weight_cleanup.py`, which removes weights on bones far from each vertex (that is what pulled her jacket into spikes). The robot is not rebuilt: a Blender re-export breaks its rig, so its actions are posed at runtime in `src/renderer/src/avatar/scene/boneOverlay.ts`, and its stand-up is blended from its sit and stand poses in `GltfCharacter.tsx`.
+
+To check a change, run `npm run preview:web` and open `avatar.html?avatar=<id>`; `window.__pixelmateDemo.avatar.play('drinking')` plays a state.
 
 ---
 

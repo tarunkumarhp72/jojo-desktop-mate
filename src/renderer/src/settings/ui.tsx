@@ -3,12 +3,10 @@ import type { ReactNode } from 'react'
 /* ------------------------------------------------------------------ layout */
 
 export function PanelHeader({
-  eyebrow,
   title,
   description,
   actions
 }: {
-  eyebrow: string
   title: string
   description: string
   actions?: ReactNode
@@ -16,11 +14,10 @@ export function PanelHeader({
   return (
     <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-mint-400/80">{eyebrow}</p>
-        <h1 className="mt-1.5 font-display text-[22px] font-semibold leading-tight tracking-[-0.01em] text-sand-100 sm:text-[25px]">
+        <h1 className="font-display text-[20px] font-semibold leading-tight text-sand-100">
           {title}
         </h1>
-        <p className="mt-1.5 max-w-[56ch] text-[12.5px] leading-relaxed text-sand-500">{description}</p>
+        <p className="mt-1 max-w-[60ch] text-[12.5px] leading-relaxed text-sand-500">{description}</p>
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2 pt-0.5">{actions}</div> : null}
     </header>
@@ -238,45 +235,6 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
-  )
-}
-
-/* ------------------------------------------------------------------- stats */
-
-export function StatTile({
-  label,
-  value,
-  unit,
-  hint,
-  accent = '#f4f4f5',
-  icon = 'check'
-}: {
-  label: string
-  value: number | string
-  unit?: string
-  hint?: string
-  accent?: string
-  icon?: IconName
-}) {
-  return (
-    <article className="pm-card flex min-w-0 flex-col justify-between gap-3.5 px-4 py-3.5">
-      <div className="flex items-center gap-2.5">
-        <span
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-carbon-950"
-          style={{ backgroundColor: accent }}
-        >
-          <Icon name={icon} className="h-3.5 w-3.5" />
-        </span>
-        <p className="truncate text-[12.5px] font-medium tracking-tight text-sand-200">{label}</p>
-      </div>
-      <div>
-        <p className="font-display text-[24px] font-semibold leading-none tabular-nums text-sand-100">
-          {value}
-          {unit ? <span className="ml-1.5 text-[12px] font-normal text-sand-500">{unit}</span> : null}
-        </p>
-        {hint ? <p className="mt-1.5 text-[11px] leading-snug text-sand-500">{hint}</p> : null}
-      </div>
-    </article>
   )
 }
 
