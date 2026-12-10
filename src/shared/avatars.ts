@@ -50,6 +50,14 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     tag: 'Built in',
     file: 'character-robot.glb',
     facingRotationY: 0
+  },
+  {
+    id: 'woman',
+    label: 'Realistic Woman',
+    description: 'Detailed full-body companion',
+    tag: 'Built in',
+    file: 'character-woman.glb',
+    facingRotationY: 0
   }
 ]
 
