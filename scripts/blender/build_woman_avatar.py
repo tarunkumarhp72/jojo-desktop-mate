@@ -12,13 +12,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Vector
 import build_animations as bp
+from weight_cleanup import clean_weights
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FBX_PATH = os.path.join(REPO_ROOT, "new-avatar-content - 2", "Woman_01.fbx")
 TEX_ZIP = os.path.join(REPO_ROOT, "new-avatar-content - 2", "Woman_01.fbm.zip")
-MICHELLE_PATH = os.path.join(tempfile.gettempdir(), "pixelmate-blender", "Michelle.glb")
+SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources")
+MICHELLE_PATH = os.path.join(SOURCES, "Michelle.glb")
 WORK_DIR = os.path.join(tempfile.gettempdir(), "woman01-build")
-CLEAN_SOURCE_PATH = os.path.join(WORK_DIR, "Woman_01-rigged.glb")
+CLEAN_SOURCE_PATH = os.path.join(SOURCES, "Woman_01-rigged.glb")
 OUTPUT_PATH = os.path.join(REPO_ROOT, "src", "renderer", "public", "models", "character-woman.glb")
 
 os.makedirs(WORK_DIR, exist_ok=True)
@@ -189,6 +191,9 @@ woman.select_set(True)
 bpy.ops.object.vertex_group_limit_total(limit=4)
 bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 
+# Nearest-vertex transfer leaves some collar/thumb vertices on far-away bones.
+print(f"Dropped {clean_weights(woman, arm_obj)} far-bone weights")
+
 # Parent Woman_01 to the original untouched arm_obj using the transferred weights
 woman.parent = arm_obj
 woman.matrix_parent_inverse = arm_obj.matrix_world.inverted()
@@ -204,16 +209,5 @@ bpy.ops.export_scene.gltf(filepath=CLEAN_SOURCE_PATH, export_format="GLB", expor
 # 5. Bake all 10 companion animations onto Woman_01
 bp.SOURCE_PATH = CLEAN_SOURCE_PATH
 bp.OUTPUT_PATH = OUTPUT_PATH
-bp.CLIPS = [
-    ("idle", 4.0),
-    ("walking", 1.0),
-    ("drinking", 5.0),
-    ("stretching", 3.5),
-    ("standing", 2.5),
-    ("talking", 3.0),
-    ("happy", 1.6),
-    ("thinking", 4.0),
-    ("sitting", 3.5),
-    ("waving", 1.8),
-]
+bp.CLIPS = bp.FULL_CLIPS
 bp.main()

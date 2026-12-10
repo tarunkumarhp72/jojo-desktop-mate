@@ -38,6 +38,12 @@ function Lights() {
   )
 }
 
+/** Browser preview only: `?yaw=90` turns the avatar to inspect a pose from the side. */
+const PREVIEW_YAW =
+  typeof window !== 'undefined' && !window.pixelmate
+    ? (Number(new URLSearchParams(window.location.search).get('yaw')) || 0) * (Math.PI / 180)
+    : 0
+
 function CharacterFacing({
   state,
   direction,
@@ -51,7 +57,7 @@ function CharacterFacing({
 
   useFrame((_, delta) => {
     if (!facing.current) return
-    const target = state === 'walking' ? (direction === 'left' ? -Math.PI / 2 : Math.PI / 2) : 0
+    const target = (state === 'walking' ? (direction === 'left' ? -Math.PI / 2 : Math.PI / 2) : 0) + PREVIEW_YAW
     const current = facing.current.rotation.y
     let deltaAngle = (target - current + Math.PI) % (Math.PI * 2) - Math.PI
     if (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2

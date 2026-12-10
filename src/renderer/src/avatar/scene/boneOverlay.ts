@@ -24,6 +24,50 @@ interface Pose {
 
 const v = (x: number, y: number, z: number): Vec => [x, y, z]
 
+/**
+ * Poses for a big-headed, short-armed rig (the robot): arms have to travel out
+ * and around the head instead of straight up past it.
+ */
+function compactPoseFor(state: AvatarState, t: number): Pose | null {
+  switch (state) {
+    case 'drinking': {
+      // Lift the bottle to the lower edge of the head, tip it, lower it again.
+      const cycle = (t % 5) / 5
+      const up = Math.min(1, cycle / 0.25) * (1 - Math.max(0, (cycle - 0.75) / 0.25))
+      const lift = up * up * (3 - 2 * up)
+      return {
+        rightArm: v(-0.55, -0.75 + 0.75 * lift, 0.35 + 0.35 * lift),
+        rightFore: v(0.1 + 0.35 * lift, -0.4 + 1.2 * lift, 0.9),
+        bottle: true
+      }
+    }
+    case 'stretching': {
+      // Arms swing out and up into a wide V above the head, with a slow sway.
+      const reach = Math.min(1, t / 1.2)
+      const lift = reach * reach * (3 - 2 * reach)
+      const sway = Math.sin(t * 1.3) * 0.2 * lift
+      return {
+        rightArm: v(-0.95, -0.2 + 0.75 * lift + sway, 0.05),
+        rightFore: v(-0.55, -0.3 + 1.3 * lift + sway, 0.05),
+        leftArm: v(0.95, -0.2 + 0.75 * lift - sway, 0.05),
+        leftFore: v(0.55, -0.3 + 1.3 * lift - sway, 0.05)
+      }
+    }
+    case 'thinking': {
+      // Eye break: hand up to shade the visor, then the other, looking far off.
+      const side = Math.floor(t / 4) % 2 === 0
+      const raise = Math.min(1, (t % 4) / 0.8) * Math.min(1, (4 - (t % 4)) / 0.6)
+      const k = raise * raise * (3 - 2 * raise)
+      const lifted = { arm: v(-0.75, 0.25 * k, 0.6 * k), fore: v(0.2, 0.5 + 0.5 * k, 0.8) }
+      return side
+        ? { rightArm: lifted.arm, rightFore: lifted.fore }
+        : { leftArm: v(-lifted.arm[0], lifted.arm[1], lifted.arm[2]), leftFore: v(-lifted.fore[0], lifted.fore[1], lifted.fore[2]) }
+    }
+    default:
+      return poseFor(state, t)
+  }
+}
+
 function poseFor(state: AvatarState, t: number): Pose | null {
   switch (state) {
     case 'waving': {
@@ -105,41 +149,66 @@ export interface Rig {
   rightFore: THREE.Bone
   rightHand: THREE.Bone
   rightMiddle1?: THREE.Bone
+  rightIndex1?: THREE.Bone
+  rightPinky1?: THREE.Bone
   leftArm: THREE.Bone
   leftFore: THREE.Bone
   leftHand: THREE.Bone
   head: THREE.Bone
-  headTop: THREE.Bone
+  /** Big head, short arms (robot naming): uses the compact poses. */
+  compact: boolean
+  /** Missing on some rigs (the Soldier); head gestures are skipped there. */
+  headTop?: THREE.Bone
+}
+
+/** Bone names on rigs that do not follow Mixamo naming (the robot), as three.js
+ * sanitises them (GLTFLoader drops the `.` in `UpperArm.R`). */
+const ALIASES: Record<string, string[]> = {
+  RightArm: ['UpperArmR'],
+  RightForeArm: ['LowerArmR'],
+  RightHand: ['Palm2R'],
+  LeftArm: ['UpperArmL'],
+  LeftForeArm: ['LowerArmL'],
+  LeftHand: ['Palm2L'],
+  RightHandMiddle1: ['Middle1R'],
+  RightHandIndex1: ['IndexR'],
+  RightHandPinky1: ['Ring1R']
 }
 
 function findBone(root: THREE.Object3D, suffix: string): THREE.Bone | null {
+  const names = [suffix, ...(ALIASES[suffix] ?? [])]
   let found: THREE.Bone | null = null
   root.traverse((node) => {
-    if (!found && (node as THREE.Bone).isBone && node.name.replace(/^mixamorig\d*[:_]?/i, '').replace(/^.*:/, '') === suffix) {
+    if (!found && (node as THREE.Bone).isBone && names.includes(node.name.replace(/^mixamorig\d*[:_]?/i, '').replace(/^.*:/, ''))) {
       found = node as THREE.Bone
     }
   })
   return found
 }
 
+type OptionalBones = 'rightMiddle1' | 'rightIndex1' | 'rightPinky1' | 'headTop' | 'compact'
+
 export function findRig(root: THREE.Object3D): Rig | null {
-  const names: Record<keyof Omit<Rig, 'rightMiddle1'>, string> = {
+  const names: Record<keyof Omit<Rig, OptionalBones>, string> = {
     rightArm: 'RightArm',
     rightFore: 'RightForeArm',
     rightHand: 'RightHand',
     leftArm: 'LeftArm',
     leftFore: 'LeftForeArm',
     leftHand: 'LeftHand',
-    head: 'Head',
-    headTop: 'HeadTop_End'
+    head: 'Head'
   }
   const rig: Partial<Rig> = {}
-  for (const [key, name] of Object.entries(names) as [keyof Omit<Rig, 'rightMiddle1'>, string][]) {
+  for (const [key, name] of Object.entries(names) as [keyof Omit<Rig, OptionalBones>, string][]) {
     const bone = findBone(root, name)
     if (!bone) return null
     rig[key] = bone
   }
+  rig.headTop = findBone(root, 'HeadTop_End') ?? undefined
+  rig.compact = rig.rightArm!.name === 'UpperArmR'
   rig.rightMiddle1 = findBone(root, 'RightHandMiddle1') ?? undefined
+  rig.rightIndex1 = findBone(root, 'RightHandIndex1') ?? undefined
+  rig.rightPinky1 = findBone(root, 'RightHandPinky1') ?? undefined
   return rig as Rig
 }
 
@@ -180,7 +249,7 @@ export function applyOverlay(
   t: number,
   weight: number
 ): OverlayResult {
-  const pose = poseFor(state, t)
+  const pose = rig.compact ? compactPoseFor(state, t) : poseFor(state, t)
   if (!pose || weight <= 0.001) return { bounce: 0, bottle: false }
 
   root.updateMatrixWorld(true)
@@ -191,7 +260,7 @@ export function applyOverlay(
   if (pose.rightFore) aim(rig.rightFore, rig.rightHand, dirOf(pose.rightFore), weight)
   if (pose.leftArm) aim(rig.leftArm, rig.leftFore, dirOf(pose.leftArm), weight)
   if (pose.leftFore) aim(rig.leftFore, rig.leftHand, dirOf(pose.leftFore), weight)
-  if (pose.head) aim(rig.head, rig.headTop, dirOf(pose.head), weight * 0.8)
+  if (pose.head && rig.headTop) aim(rig.head, rig.headTop, dirOf(pose.head), weight * 0.8)
 
   return { bounce: (pose.bounce ?? 0) * weight, bottle: !!pose.bottle && weight > 0.5 }
 }
