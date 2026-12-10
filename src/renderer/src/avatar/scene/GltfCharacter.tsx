@@ -328,17 +328,8 @@ function GltfCharacter({
           axis = new THREE.Vector3(0, 0, 1).applyQuaternion(handWorldQuat)
           center = handPos.clone().add(new THREE.Vector3(0.022, 0.062, 0.006).applyQuaternion(handWorldQuat))
         }
-        // While sipping, swing the cap toward the lips so it never points past the face.
-        const head = rig.head.getWorldPosition(new THREE.Vector3())
-        const top = rig.headTop
-          ? rig.headTop.getWorldPosition(new THREE.Vector3())
-          : head.clone().add(new THREE.Vector3(0, 0.2, 0))
-        const headLen = top.distanceTo(head)
-        const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(prepared.getWorldQuaternion(new THREE.Quaternion()))
-        const mouth = head.clone().lerp(top, 0.05).addScaledVector(forward, headLen * 0.6)
-        const sip = THREE.MathUtils.clamp((2.4 - center.distanceTo(mouth) / headLen) / 1.0, 0, 1)
-        if (sip > 0) axis.lerp(mouth.clone().sub(center).normalize(), sip).normalize()
-        // Body of the bottle sits in the fist; the cap pokes out past the index finger.
+        // Keep the bottle upright in the raised fist (vertical like a cheers/hydration toast).
+        axis.lerp(new THREE.Vector3(0, 1, 0), 0.92).normalize()
         center.addScaledVector(axis, 0.02)
         glass.current.position.copy(parent.worldToLocal(center))
         const bottleWorldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
