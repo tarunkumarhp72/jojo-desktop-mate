@@ -204,7 +204,7 @@ export function TimeField({ value, onChange }: { value: string; onChange: (value
       type="time"
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="pm-focus rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[12.5px] font-medium text-sand-100 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50 [color-scheme:dark]"
+      className="pm-focus rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[12.5px] font-medium text-sand-100 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50"
     />
   )
 }

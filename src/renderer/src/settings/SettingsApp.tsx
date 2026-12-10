@@ -74,9 +74,9 @@ export function SettingsApp() {
   const paused = Boolean(data.status?.pausedUntil && data.status.pausedUntil > Date.now())
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 md:flex-row">
-      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-8" />
-      <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 md:w-[228px] md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:pb-5 md:pt-9">
+    <div className="flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 sm:flex-row">
+      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9" />
+      <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 sm:w-[196px] md:w-[228px] sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:pb-5 sm:pt-9">
         <div className="flex items-center gap-2.5 px-1 md:px-2">
           <BrandMark />
           <div className="hidden sm:block">
@@ -85,7 +85,7 @@ export function SettingsApp() {
           </div>
         </div>
 
-        <nav className="pm-window-no-drag flex flex-row gap-1 md:mt-6 md:flex-col md:space-y-0.5 md:gap-0">
+        <nav className="pm-window-no-drag flex flex-row gap-1 sm:mt-6 sm:flex-col sm:space-y-0.5 sm:gap-0">
           {NAV.map((item) => {
             const isActive = item.id === tab
             return (
@@ -93,12 +93,12 @@ export function SettingsApp() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`pm-focus group relative flex items-center gap-2 rounded-md px-2.5 py-2 text-left transition md:w-full md:gap-2.5 ${
+                className={`pm-focus group relative flex items-center gap-2 rounded-md px-2.5 py-2 text-left transition sm:w-full sm:gap-2.5 ${
                   isActive ? 'bg-white/[0.07] text-sand-100' : 'text-sand-500 hover:bg-white/[0.04] hover:text-sand-200'
                 }`}
               >
                 {isActive && (
-                  <span className="hidden md:block absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-sm bg-mint-400" />
+                  <span className="hidden sm:block absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-sm bg-mint-400" />
                 )}
                 <span className={isActive ? 'text-mint-300' : 'text-sand-500 group-hover:text-sand-300'}>
                   <Icon name={item.icon} />
@@ -109,7 +109,7 @@ export function SettingsApp() {
           })}
         </nav>
 
-        <div className="hidden md:mt-auto md:block md:space-y-2">
+        <div className="hidden sm:mt-auto sm:block sm:space-y-2">
           <div className="px-2">
             <div className="flex items-center gap-1.5">
               <span className={`h-1.5 w-1.5 rounded-full ${paused ? 'bg-amber-300' : 'bg-sand-100'}`} />
@@ -127,14 +127,17 @@ export function SettingsApp() {
         </div>
       </aside>
 
-      <main className="pm-scroll relative z-10 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-5xl px-6 pb-12 pt-9 sm:px-10 sm:pt-10 lg:px-14">
-          {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
-          {tab === 'reminders' && <Reminders data={data} />}
-          {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}
-          {tab === 'general' && <General data={data} settings={settings} />}
-        </div>
-      </main>
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <div className="hidden h-9 shrink-0 border-b border-white/[0.07] bg-carbon-950 sm:block" />
+        <main className="pm-scroll flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-5xl px-6 pb-12 pt-5 sm:px-10 sm:pt-6 lg:px-14">
+            {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
+            {tab === 'reminders' && <Reminders data={data} />}
+            {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}
+            {tab === 'general' && <General data={data} settings={settings} />}
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

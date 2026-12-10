@@ -43,10 +43,14 @@ def snapshot(path: str) -> str:
 
 def build(avatar: str) -> None:
     bp.KEEP_SOURCE_ACTIONS = set()
+    bp.MALE_STYLE = (avatar == "remy")
     bp.CLIPS = list(bp.FULL_CLIPS)
     bp._rest_cache.clear()
 
-    if avatar == "girl":
+    if avatar == "remy":
+        bp.SOURCE_PATH = os.path.join(SOURCES, "Remy.glb")
+        bp.OUTPUT_PATH = os.path.join(MODELS, "character-remy.glb")
+    elif avatar == "girl":
         bp.SOURCE_PATH = os.path.join(SOURCES, "Michelle.glb")
         bp.OUTPUT_PATH = os.path.join(MODELS, "character.glb")
     elif avatar == "boy":

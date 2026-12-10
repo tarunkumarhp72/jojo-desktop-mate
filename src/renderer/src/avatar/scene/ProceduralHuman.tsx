@@ -526,10 +526,13 @@ export function ProceduralHuman({ state, scale = 1 }: ProceduralHumanProps) {
                   <Hand mats={mats} side={-1} />
                   <group ref={bottle} position={[0.012, -0.1, 0.034]} rotation={[1.5, 0, 0]} visible={false}>
                     <mesh material={mats.bottle}>
-                      <cylinderGeometry args={[0.03, 0.032, 0.145, 20]} />
+                      <cylinderGeometry args={[0.03, 0.032, 0.135, 20]} />
                     </mesh>
-                    <mesh position={[0, 0.075, 0]} material={mats.bottleCap}>
-                      <cylinderGeometry args={[0.015, 0.021, 0.03, 14]} />
+                    <mesh position={[0, 0.074, 0]} material={mats.bottleCap}>
+                      <cylinderGeometry args={[0.021, 0.023, 0.018, 16]} />
+                    </mesh>
+                    <mesh position={[0, 0.097, 0]} material={mats.eyeWhite}>
+                      <cylinderGeometry args={[0.0045, 0.006, 0.03, 14]} />
                     </mesh>
                   </group>
                 </group>

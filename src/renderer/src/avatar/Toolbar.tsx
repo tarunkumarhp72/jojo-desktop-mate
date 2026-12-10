@@ -59,6 +59,7 @@ export function Toolbar({ settings, visible, onHoverChange, onTogglePin, onToggl
     <>
       <div
         data-interactive="true"
+        data-toolbar="true"
         onPointerEnter={() => onHoverChange(true)}
         onPointerLeave={() => onHoverChange(false)}
         className={`absolute bottom-1.5 left-1/2 z-30 -translate-x-1/2 transition-opacity duration-200 focus-within:pointer-events-auto focus-within:opacity-100 ${
