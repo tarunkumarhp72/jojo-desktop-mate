@@ -73,19 +73,29 @@ function useGltf(
   return { asset, error }
 }
 
-function measureBones(root: THREE.Object3D): THREE.Box3 {
+function measureBones(root: THREE.Object3D, space?: THREE.Object3D | null): THREE.Box3 {
   const box = new THREE.Box3()
   const p = new THREE.Vector3()
+  const invSpace = space ? space.matrixWorld.clone().invert() : null
   root.traverse((node) => {
-    if ((node as THREE.Bone).isBone) box.expandByPoint(node.getWorldPosition(p))
+    if ((node as THREE.Bone).isBone) {
+      node.getWorldPosition(p)
+      if (invSpace) p.applyMatrix4(invSpace)
+      box.expandByPoint(p)
+    }
   })
-  return box.isEmpty() ? new THREE.Box3().setFromObject(root) : box
+  if (box.isEmpty()) {
+    const fallback = new THREE.Box3().setFromObject(root)
+    if (invSpace) fallback.applyMatrix4(invSpace)
+    return fallback
+  }
+  return box
 }
 
-/** Re-centre on the floor using the posed skeleton (clips may offset the hips from the bind pose). */
+/** Re-centre on the floor using the posed skeleton in local group space (immune to parent facing yaw). */
 function groundPosed(scene: THREE.Object3D): void {
   scene.updateWorldMatrix(true, true)
-  const box = measureBones(scene)
+  const box = measureBones(scene, scene.parent)
   scene.position.x -= (box.min.x + box.max.x) / 2
   scene.position.z -= (box.min.z + box.max.z) / 2
   scene.position.y -= box.min.y
@@ -143,11 +153,10 @@ function GltfCharacter({
   const group = useRef<THREE.Group>(null)
   const mixer = useRef<THREE.AnimationMixer | null>(null)
   const seat = useRef<THREE.Vector3 | null>(null)
-  /** Where the bottle stands on the side table (group space), for pick-up drinking clips. */
-  const bottleSpot = useRef<THREE.Vector3 | null>(null)
-  const sideTable = useRef<THREE.Group>(null)
   const chair = useRef<THREE.Group>(null)
   const palmLocal = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, 1))
+  const holdDrinking = useRef(false)
+  const bottleScale = useRef(0)
   const actions = useRef<Partial<Record<AvatarState, THREE.AnimationAction>>>({})
   // Looping clip that takes over once the one-shot stand-up clip finishes.
   const marching = useRef<THREE.AnimationAction | null>(null)
@@ -178,10 +187,14 @@ function GltfCharacter({
 
     const byState: Partial<Record<AvatarState, THREE.AnimationAction>> = {}
     for (const [key, hints] of Object.entries(CLIP_HINTS) as [AvatarState, string[]][]) {
-      const clip =
+      const rawClip =
         asset.animations.find((candidate) =>
           hints.some((hint) => candidate.name.toLowerCase().includes(hint))
         ) ?? null
+      const clip =
+        key === 'drinking' && rawClip && isPickupClip(rawClip) && rawClip.duration >= 5.5
+          ? drinkingSipClip(rawClip)
+          : rawClip
       if (clip) {
         const action = instance.clipAction(clip)
         // Sitting down and getting up are one-way moves: play once and hold the end pose.
@@ -225,9 +238,15 @@ function GltfCharacter({
       instance.update(0)
       groundPosed(prepared)
       hipsBone.current = findHips(prepared)
-      standingHipsY.current = hipsBone.current?.getWorldPosition(new THREE.Vector3()).y ?? 0
+      if (hipsBone.current) {
+        const hp = hipsBone.current.getWorldPosition(new THREE.Vector3())
+        if (group.current) group.current.worldToLocal(hp)
+        standingHipsY.current = hp.y
+      } else {
+        standingHipsY.current = 0
+      }
 
-      // Sample the end of the sit clip to know where the chair seat goes.
+      // Sample the end of the sit clip in local group space so parent yaw during walking cannot offset the chair.
       const sit = byState.sitting
       const hips = findHips(prepared)
       if (sit && hips && sit !== fallback) {
@@ -235,29 +254,20 @@ function GltfCharacter({
         sit.reset().play()
         sit.time = sit.getClip().duration
         instance.update(0)
+        prepared.updateWorldMatrix(true, true)
         const p = hips.getWorldPosition(new THREE.Vector3())
+        if (group.current) group.current.worldToLocal(p)
         seat.current = new THREE.Vector3(p.x, Math.max(0.2, p.y - 0.1), p.z)
         sit.stop()
         fallback.reset().play()
         instance.update(0)
+        prepared.updateMatrixWorld(true)
       }
 
-      // Pick-up clips grab the bottle off a side table: find where it stands from
-      // the fist pose while the fingers are closed round it.
-      bottleSpot.current = null
-      const drink = byState.drinking
-      const fist = findRig(prepared)
-      if (drink && isPickup(drink) && fist && (fist.rightMiddle1 || fist.rightIndex1) && glass.current?.parent) {
-        fallback.stop()
-        drink.reset().play()
-        drink.time = DRINK_ATTACH
-        instance.update(0)
-        const { center, axis } = fistBottle(fist, palmLocal.current)
-        bottleSpot.current = glass.current.parent.worldToLocal(center.addScaledVector(axis, BOTTLE_FIST_OFFSET))
-        drink.stop()
-        fallback.reset().play()
-        instance.update(0)
-      }
+      const drinkClip = byState.drinking?.getClip()
+      holdDrinking.current = Boolean(
+        drinkClip && isPickupClip(drinkClip) && bindRig && (bindRig.rightMiddle1 || bindRig.rightIndex1)
+      )
     }
 
     return () => {
@@ -335,40 +345,24 @@ function GltfCharacter({
     if (group.current) group.current.position.y = result.bounce
 
     const drinkAction = actions.current.drinking
-    const spot = state === 'drinking' && drinkAction && isPickup(drinkAction) ? bottleSpot.current : null
-    if (sideTable.current) {
-      const show = !!spot
-      sideTable.current.visible = show || sideTable.current.scale.y > 0.02
-      const k = 1 - Math.exp(-dt * 8)
-      sideTable.current.scale.setScalar(Math.max(0.001, sideTable.current.scale.y + ((show ? 1 : 0) - sideTable.current.scale.y) * k))
-      if (bottleSpot.current) {
-        // Origin of the table is the top surface, which the bottle's base rests on.
-        sideTable.current.position.copy(bottleSpot.current).y -= BOTTLE_BASE
-        const leg = sideTable.current.getObjectByName('table-leg')
-        if (leg) {
-          leg.scale.y = Math.max(0.05, sideTable.current.position.y - 0.02)
-          leg.position.y = -leg.scale.y / 2
-        }
-      }
-    }
 
     if (glass.current) {
       const showGlass = (state === 'drinking' && !!drinkAction) || result.bottle
-      glass.current.visible = showGlass
-      const t = drinkAction ? drinkAction.time % drinkAction.getClip().duration : 0
-      if (showGlass && spot && (t < DRINK_ATTACH || t >= DRINK_RELEASE)) {
-        // Fingers are open: the bottle stands upright on the table.
-        glass.current.position.copy(spot)
-        glass.current.quaternion.identity()
-      } else if (showGlass && spot) {
-        // Fingers are closed: the bottle rides in the fist, axis along the knuckle line.
+      const targetScale = showGlass ? 1 : 0
+      bottleScale.current += (targetScale - bottleScale.current) * (1 - Math.exp(-dt * 12))
+      if (!showGlass && bottleScale.current < 0.02) bottleScale.current = 0
+      glass.current.visible = bottleScale.current > 0.02
+      glass.current.scale.setScalar(Math.max(0.001, bottleScale.current))
+
+      if (glass.current.visible && state === 'drinking' && holdDrinking.current) {
+        // Keep the sipper bottle held in the fist throughout the sip cycle.
         const parent = glass.current.parent!
         const { center, axis } = fistBottle(rig, palmLocal.current)
         center.addScaledVector(axis, BOTTLE_FIST_OFFSET)
         glass.current.position.copy(parent.worldToLocal(center))
         const worldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
         glass.current.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(worldQuat))
-      } else if (showGlass) {
+      } else if (glass.current.visible) {
         const parent = glass.current.parent!
         const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion())
         const handPos = rig.rightHand.getWorldPosition(new THREE.Vector3())
@@ -400,8 +394,7 @@ function GltfCharacter({
   return (
     <group ref={group} position={[0, 0, 0]}>
       <primitive object={prepared} />
-      <WaterGlass ref={glass} />
-      <SideTable ref={sideTable} />
+      <SipperBottle ref={glass} />
       <Chair ref={chair} />
     </group>
   )
@@ -422,7 +415,7 @@ const Chair = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
       <boxGeometry args={[0.46, 0.06, 0.44]} />
       <meshStandardMaterial color="#2a3238" roughness={0.7} />
     </mesh>
-    <mesh position={[0, 0.22, -0.24]}>
+    <mesh position={[0, 0.22, -0.28]}>
       <boxGeometry args={[0.44, 0.4, 0.05]} />
       <meshStandardMaterial color="#2a3238" roughness={0.7} />
     </mesh>
@@ -441,16 +434,44 @@ const Chair = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
   </group>
 )
 
-/** Pick-up drinking clips (Blender `drinking_pickup`): the fingers close round the bottle
- * at DRINK_ATTACH and open again at DRINK_RELEASE; keep in step with build_animations.py. */
-const DRINK_ATTACH = 1.45
-const DRINK_RELEASE = 5.45
-/** WaterGlass geometry: origin sits 0.02 m past the fist centre, base 0.075 m below the origin. */
+/** SipperBottle geometry: origin sits 0.02 m past the fist centre, tip ~0.114 m above origin. */
 const BOTTLE_FIST_OFFSET = 0.02
-const BOTTLE_BASE = 0.075
 
-function isPickup(action: THREE.AnimationAction): boolean {
-  return action.getClip().name.toLowerCase().includes('pickup')
+function isPickupClip(clip: THREE.AnimationClip): boolean {
+  return clip.name.toLowerCase().includes('pickup')
+}
+
+/**
+ * Trim the stand pick-up clip down to the hold-and-sip loop (frames 48..156 at 30 fps)
+ * and append a short return keyframe so it loops cleanly with the bottle in hand.
+ */
+function drinkingSipClip(sourceClip: THREE.AnimationClip): THREE.AnimationClip {
+  const sub = THREE.AnimationUtils.subclip(sourceClip, `${sourceClip.name}_sip`, 48, 156, 30)
+  const loopEnd = sub.duration + 0.15
+  for (const track of sub.tracks) {
+    const stride = track.getValueSize()
+    if (track.times.length === 0 || track.values.length < stride) continue
+    const first = Array.from(track.values.slice(0, stride))
+    const lastOffset = track.values.length - stride
+    if (track instanceof THREE.QuaternionKeyframeTrack) {
+      let dot = 0
+      for (let i = 0; i < stride; i++) dot += first[i] * track.values[lastOffset + i]
+      if (dot < 0) {
+        for (let i = 0; i < stride; i++) first[i] = -first[i]
+      }
+    }
+    const nextTimes = new Float32Array(track.times.length + 1)
+    nextTimes.set(track.times)
+    nextTimes[track.times.length] = loopEnd
+    track.times = nextTimes
+
+    const nextValues = new Float32Array(track.values.length + stride)
+    nextValues.set(track.values)
+    nextValues.set(first, track.values.length)
+    track.values = nextValues
+  }
+  sub.duration = loopEnd
+  return sub
 }
 
 /**
@@ -481,41 +502,47 @@ function fistBottle(
   return { center, axis }
 }
 
-/** Small pedestal table the bottle waits on; its origin is the top surface. */
-const SideTable = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
-  <group ref={ref} visible={false} scale={0.001}>
-    <mesh position={[0, -0.012, 0]}>
-      <cylinderGeometry args={[0.13, 0.13, 0.024, 32]} />
-      <meshStandardMaterial color="#2a3238" roughness={0.6} />
-    </mesh>
-    <mesh name="table-leg">
-      <cylinderGeometry args={[0.018, 0.018, 1, 12]} />
-      <meshStandardMaterial color="#9aa5ad" metalness={0.8} roughness={0.3} />
-    </mesh>
-  </group>
-)
-
-const WaterGlass = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
+const SipperBottle = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
   <group ref={ref} visible={false}>
-    {/* Clearly visible sport water bottle (no WebGL transmission so it never vanishes on transparent windows). */}
-    <mesh position={[0, -0.005, 0]}>
-      <cylinderGeometry args={[0.03, 0.03, 0.14, 24]} />
-      <meshStandardMaterial color="#38bdf8" roughness={0.22} metalness={0.08} transparent opacity={0.92} />
+    {/* Translucent sport sipper bottle shell (no WebGL transmission so it stays crisp on transparent windows). */}
+    <mesh position={[0, -0.015, 0]}>
+      <cylinderGeometry args={[0.03, 0.029, 0.12, 24]} />
+      <meshStandardMaterial color="#7dd3fc" roughness={0.18} metalness={0.05} transparent opacity={0.62} />
     </mesh>
-    {/* Grip band */}
-    <mesh position={[0, -0.01, 0]}>
-      <cylinderGeometry args={[0.0315, 0.0315, 0.044, 24]} />
-      <meshStandardMaterial color="#0284c7" roughness={0.4} metalness={0.05} />
+    {/* Visible water inside the lower bottle */}
+    <mesh position={[0, -0.032, 0]}>
+      <cylinderGeometry args={[0.0255, 0.025, 0.078, 20]} />
+      <meshStandardMaterial color="#0ea5e9" roughness={0.2} metalness={0.05} transparent opacity={0.85} />
+    </mesh>
+    {/* Silicone grip band */}
+    <mesh position={[0, -0.014, 0]}>
+      <cylinderGeometry args={[0.0315, 0.0315, 0.038, 24]} />
+      <meshStandardMaterial color="#0284c7" roughness={0.45} metalness={0.05} />
     </mesh>
     {/* Tapered shoulder */}
-    <mesh position={[0, 0.078, 0]}>
-      <cylinderGeometry args={[0.015, 0.03, 0.026, 24]} />
-      <meshStandardMaterial color="#38bdf8" roughness={0.22} metalness={0.08} transparent opacity={0.92} />
+    <mesh position={[0, 0.055, 0]}>
+      <cylinderGeometry args={[0.021, 0.03, 0.02, 24]} />
+      <meshStandardMaterial color="#7dd3fc" roughness={0.18} metalness={0.05} transparent opacity={0.65} />
     </mesh>
-    {/* Cap */}
-    <mesh position={[0, 0.101, 0]}>
-      <cylinderGeometry args={[0.016, 0.016, 0.024, 20]} />
+    {/* Sipper screw lid collar */}
+    <mesh position={[0, 0.074, 0]}>
+      <cylinderGeometry args={[0.022, 0.022, 0.018, 20]} />
       <meshStandardMaterial color="#18181b" roughness={0.35} metalness={0.2} />
+    </mesh>
+    {/* Accent ring */}
+    <mesh position={[0, 0.068, 0]}>
+      <cylinderGeometry args={[0.0226, 0.0226, 0.004, 20]} />
+      <meshStandardMaterial color="#38bdf8" roughness={0.3} metalness={0.1} />
+    </mesh>
+    {/* Pop-up sipper spout / mouthpiece reaching the lip target at y ≈ 0.114 */}
+    <mesh position={[0, 0.0985, 0]}>
+      <cylinderGeometry args={[0.0048, 0.0062, 0.031, 16]} />
+      <meshStandardMaterial color="#e0f2fe" roughness={0.25} metalness={0.05} />
+    </mesh>
+    {/* Small flip-cap hinge tab on the lid */}
+    <mesh position={[-0.014, 0.086, 0]} rotation={[0, 0, 0.35]}>
+      <boxGeometry args={[0.008, 0.012, 0.012]} />
+      <meshStandardMaterial color="#27272a" roughness={0.4} metalness={0.15} />
     </mesh>
   </group>
 )

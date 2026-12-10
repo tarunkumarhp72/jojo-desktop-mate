@@ -10,6 +10,7 @@ export function AvatarApp() {
   const [clickThroughHint, setClickThroughHint] = useState(false)
   const [hovered, setHovered] = useState(false)
   const previousClickThrough = useRef<boolean | null>(null)
+  const dragRef = useRef<HTMLDivElement>(null)
 
   /* ------------------------------------------------------------- dragging */
   useEffect(() => {
@@ -34,26 +35,38 @@ export function AvatarApp() {
 
   /* -------------------------------------------------- click-through pointer */
   useEffect(() => {
-    if (!settings?.clickThrough) return
+    if (!settings) return
 
     let interactive: boolean | null = null
-    const check = (event: { clientX: number; clientY: number }): void => {
-      const element = document.elementFromPoint(event.clientX, event.clientY)
-      const next = Boolean(element?.closest('[data-interactive="true"]'))
+    const setInteractive = (next: boolean): void => {
       if (next === interactive) return
       interactive = next
-      // Hand the window back to Windows when the cursor leaves the avatar.
+      // Pass clicks through transparent space around the avatar (and through the body in click-through mode).
       bridge.window.setIgnoreMouse(!next)
     }
 
+    setInteractive(false)
+    const check = (event: { clientX: number; clientY: number }): void => {
+      const element = document.elementFromPoint(event.clientX, event.clientY)
+      const overDrag = Boolean(dragRef.current && (element === dragRef.current || dragRef.current.contains(element)))
+      if (settings.clickThrough) setHovered(overDrag || Boolean(element?.closest('[data-toolbar="true"]')))
+      const next = Boolean(element?.closest('[data-interactive="true"]'))
+      setInteractive(next)
+    }
+    const release = (): void => setInteractive(false)
+
     window.addEventListener('pointermove', check)
     window.addEventListener('mousemove', check)
+    document.addEventListener('mouseleave', release)
+    window.addEventListener('blur', release)
     return () => {
       window.removeEventListener('pointermove', check)
       window.removeEventListener('mousemove', check)
+      document.removeEventListener('mouseleave', release)
+      window.removeEventListener('blur', release)
       bridge.window.setIgnoreMouse(false)
     }
-  }, [settings?.clickThrough])
+  }, [settings?.clickThrough, Boolean(settings)])
 
   /* ------------------------------------------------------- click-through ux */
   useEffect(() => {
@@ -108,12 +121,13 @@ export function AvatarApp() {
 
       {/* Everything below the head is a drag handle for the frameless window. */}
       <div
-        data-interactive="true"
-        onPointerDown={startDrag}
+        ref={dragRef}
+        data-interactive={settings.clickThrough ? undefined : 'true'}
+        onPointerDown={settings.clickThrough ? undefined : startDrag}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
-        className="absolute inset-x-[18%] bottom-0 top-[30%] z-10 cursor-grab active:cursor-grabbing"
-        title="Drag to move"
+        className={`absolute inset-x-[18%] bottom-0 top-[30%] z-10 ${settings.clickThrough ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
+        title={settings.clickThrough ? undefined : 'Drag to move'}
       />
 
       {settings.showBubble && bubble && (

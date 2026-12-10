@@ -46,7 +46,7 @@ export interface Reminder {
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type SizePreset = 'small' | 'medium' | 'large'
 export type ThemeMode = 'system' | 'light' | 'dark'
-export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'xbot' | 'robot' | 'woman'
+export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'remy' | 'xbot' | 'robot' | 'woman'
 
 export interface QuietHours {
   enabled: boolean
@@ -101,12 +101,23 @@ export interface DayStats {
   dismissed: number
 }
 
+export interface DailyPoint extends DayStats {
+  /** Local YYYY-MM-DD date key. */
+  day: string
+  /** Short weekday label (e.g. "Mon"). */
+  label: string
+}
+
 export interface Stats {
   today: DayStats
   total: DayStats
   /** Consecutive days (ending today or yesterday) with at least one completion. */
   streakDays: number
   perReminder: Record<ReminderId, number>
+  /** Last 7 days ordered oldest to today. */
+  weekly: DailyPoint[]
+  /** Completed break counts across 8 three-hour buckets today (00-03 .. 21-24). */
+  hourlyToday: number[]
 }
 
 export type AvatarWalkDirection = 'left' | 'right'

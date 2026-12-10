@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AvatarMotion,
   AvatarState,
+  DailyPoint,
   DayStats,
   EngineStatus,
   ModelInfo,
@@ -40,6 +41,13 @@ export function createDemoBridge(): PixelmateApi {
 
   const emptyDay = (): DayStats => ({ completed: 0, snoozed: 0, dismissed: 0 })
 
+  const dayKey = (d: Date): string => {
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  }
+
   const buildStats = (): Stats => {
     const start = new Date()
     start.setHours(0, 0, 0, 0)
@@ -47,13 +55,34 @@ export function createDemoBridge(): PixelmateApi {
     const total = emptyDay()
     const perReminder = Object.fromEntries(DEFAULT_REMINDERS.map((r) => [r.id, 0])) as Record<ReminderId, number>
 
+    const weekStart = new Date(start)
+    weekStart.setDate(weekStart.getDate() - 6)
+    const weeklyMap = new Map<string, DailyPoint>()
+    const weekly: DailyPoint[] = []
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(weekStart)
+      d.setDate(weekStart.getDate() + i)
+      const key = dayKey(d)
+      const pt: DailyPoint = { day: key, label: d.toLocaleDateString('en-US', { weekday: 'short' }), ...emptyDay() }
+      weeklyMap.set(key, pt)
+      weekly.push(pt)
+    }
+    const hourlyToday = Array.from({ length: 8 }, () => 0)
+
     for (const event of events) {
       total[event.action] += 1
-      if (event.at >= start.getTime()) today[event.action] += 1
-      if (event.action === 'completed') perReminder[event.id] += 1
+      if (event.at >= start.getTime()) {
+        today[event.action] += 1
+        if (event.action === 'completed') {
+          perReminder[event.id] = (perReminder[event.id] ?? 0) + 1
+          hourlyToday[Math.min(7, Math.floor(new Date(event.at).getHours() / 3))] += 1
+        }
+      }
+      const pt = weeklyMap.get(dayKey(new Date(event.at)))
+      if (pt) pt[event.action] += 1
     }
 
-    return { today, total, streakDays: today.completed > 0 ? 1 : 0, perReminder }
+    return { today, total, streakDays: today.completed > 0 ? 1 : 0, perReminder, weekly, hourlyToday }
   }
 
   const status = (): EngineStatus => {

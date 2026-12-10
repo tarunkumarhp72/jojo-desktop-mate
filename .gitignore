@@ -42,3 +42,5 @@ __pycache__/
 *.tsbuildinfo
 skills-lock.json
 new-avatar-content - 2/
+*.fbx
+*.zip

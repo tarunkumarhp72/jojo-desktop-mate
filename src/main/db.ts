@@ -3,7 +3,7 @@ import { app } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
 import { DEFAULT_REMINDERS, DEFAULT_SETTINGS, clampInterval } from '@shared/defaults'
-import type { AppSettings, DayStats, Reminder, ReminderId, Stats } from '@shared/types'
+import type { AppSettings, DailyPoint, DayStats, Reminder, ReminderId, Stats } from '@shared/types'
 
 type Row = Record<string, unknown>
 
@@ -261,10 +261,17 @@ function startOfToday(): number {
   return d.getTime()
 }
 
+function localDayKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 export function getStats(): Stats {
   const start = startOfToday()
 
-  const perReminder = emptyDay() as unknown as Record<ReminderId, number>
+  const perReminder: Record<ReminderId, number> = {}
   for (const reminder of DEFAULT_REMINDERS) perReminder[reminder.id] = 0
   const perRows = database()
     .prepare(
@@ -274,14 +281,56 @@ export function getStats(): Stats {
     )
     .all(start) as { reminder_id: ReminderId; n: number }[]
   for (const row of perRows) {
-    if (row.reminder_id in perReminder) perReminder[row.reminder_id] = row.n
+    perReminder[row.reminder_id] = row.n
+  }
+
+  const weekStartDate = new Date(start)
+  weekStartDate.setDate(weekStartDate.getDate() - 6)
+  const weekStart = weekStartDate.getTime()
+  const weeklyMap = new Map<string, DailyPoint>()
+  const weekly: DailyPoint[] = []
+  for (let i = 0; i < 7; i++) {
+    const dayDate = new Date(weekStartDate)
+    dayDate.setDate(weekStartDate.getDate() + i)
+    const day = localDayKey(dayDate)
+    const label = dayDate.toLocaleDateString('en-US', { weekday: 'short' })
+    const point: DailyPoint = { day, label, ...emptyDay() }
+    weeklyMap.set(day, point)
+    weekly.push(point)
+  }
+
+  const weekRows = database()
+    .prepare(
+      `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, action, COUNT(*) AS n
+       FROM events
+       WHERE at >= ?
+       GROUP BY day, action`
+    )
+    .all(weekStart) as { day: string; action: string; n: number }[]
+  for (const row of weekRows) {
+    const point = weeklyMap.get(row.day)
+    if (!point) continue
+    if (row.action === 'completed' || row.action === 'snoozed' || row.action === 'dismissed') {
+      point[row.action] = row.n
+    }
+  }
+
+  const hourlyToday = Array.from({ length: 8 }, () => 0)
+  const todayTimes = database()
+    .prepare(`SELECT at FROM events WHERE action = 'completed' AND at >= ?`)
+    .all(start) as { at: number }[]
+  for (const row of todayTimes) {
+    const bucket = Math.min(7, Math.floor(new Date(row.at).getHours() / 3))
+    hourlyToday[bucket] += 1
   }
 
   return {
     today: tally('WHERE at >= ?', [start]),
     total: tally(''),
     streakDays: computeStreak(),
-    perReminder
+    perReminder,
+    weekly,
+    hourlyToday
   }
 }
 
