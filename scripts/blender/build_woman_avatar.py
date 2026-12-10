@@ -213,7 +213,7 @@ bp.CLIPS = [
     ("talking", 3.0),
     ("happy", 1.6),
     ("thinking", 4.0),
-    ("sitting", 2.0),
+    ("sitting", 3.5),
     ("waving", 1.8),
 ]
 bp.main()
