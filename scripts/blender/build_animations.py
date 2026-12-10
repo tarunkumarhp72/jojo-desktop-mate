@@ -216,28 +216,29 @@ def set_finger_pose(grip: bool = False, relaxed: bool = True) -> None:
     """Shape five fingers; silently skipped on simplified finger-less rigs."""
     if not relaxed and not grip:
         return
-    curl = 0.48 if grip else 0.16
-    for side, side_sign in (("Right", 1.0), ("Left", -1.0)):
+    curl = 1.55 if grip else 0.18
+    for side in ("Right", "Left"):
         prefix = side + "Hand"
         for finger in ("Index", "Middle", "Ring", "Pinky"):
             first = find_optional(prefix + finger + "1")
             if not first:
                 continue
-            amount = side_sign * curl
-            first.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * 0.35)
-            for suffix, factor in (("2", 0.55), ("3", 0.55), ("4", 0.30)):
+            # Local +X curls Mixamo fingers inward into the palm.
+            first.rotation_quaternion = Quaternion(Vector((1.0, 0.0, 0.0)), curl * 0.60)
+            for suffix, factor in (("2", 0.72), ("3", 0.58), ("4", 0.30)):
                 pb = find_optional(prefix + finger + suffix)
                 if pb:
-                    pb.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * factor)
+                    pb.rotation_quaternion = Quaternion(Vector((1.0, 0.0, 0.0)), curl * factor)
 
         thumb1 = find_optional(prefix + "Thumb1")
         if thumb1:
-            amount = side_sign * curl * 0.35
-            thumb1.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * 0.30)
-            for suffix, factor in (("2", 0.35), ("3", 0.30), ("4", 0.15)):
+            thumb_amt = 0.85 if grip else 0.12
+            thumb_axis = Vector((0.45, 0.0, 0.89)).normalized()
+            thumb1.rotation_quaternion = Quaternion(thumb_axis, thumb_amt * 0.65)
+            for suffix, factor in (("2", 0.55), ("3", 0.45), ("4", 0.20)):
                 pb = find_optional(prefix + "Thumb" + suffix)
                 if pb:
-                    pb.rotation_quaternion = Quaternion(Vector((0.0, 0.0, 1.0)), amount * factor)
+                    pb.rotation_quaternion = Quaternion(Vector((1.0, 0.0, 0.0)), thumb_amt * factor)
 
     bpy.context.view_layer.update()
 
