@@ -4,6 +4,8 @@ import type {
   AppSettings,
   Corner,
   ModelInfo,
+  NewReminderInput,
+  PixelmateApi,
   Reminder,
   ReminderAction,
   ReminderId,
@@ -12,7 +14,9 @@ import type {
 } from '@shared/types'
 import {
   clearHistory,
+  createReminder,
   dbPath,
+  deleteReminder,
   getSettings,
   getStats,
   listReminders,
@@ -77,8 +81,18 @@ export function registerIpc(): void {
 
   /* ------------------------------------------------------------ reminders */
   ipcMain.handle(IPC.remindersList, () => listReminders())
+  ipcMain.handle(IPC.remindersCreate, (_event, input: NewReminderInput) => {
+    const next = createReminder(input)
+    broadcast(IPC.remindersStatusChanged, engine.status())
+    return next
+  })
   ipcMain.handle(IPC.remindersUpdate, (_event, id: ReminderId, patch: Partial<Reminder>) => {
     const next = updateReminder(id, patch)
+    broadcast(IPC.remindersStatusChanged, engine.status())
+    return next
+  })
+  ipcMain.handle(IPC.remindersDelete, (_event, id: ReminderId) => {
+    const next = deleteReminder(id)
     broadcast(IPC.remindersStatusChanged, engine.status())
     return next
   })

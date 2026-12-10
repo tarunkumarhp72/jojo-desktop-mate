@@ -15,7 +15,17 @@ export type AvatarState =
   | 'sitting'
   | 'waving'
 
-export type ReminderId = 'water' | 'movement' | 'walk' | 'stretch' | 'eyes' | 'posture'
+export type ReminderId = string
+
+export interface NewReminderInput {
+  label: string
+  blurb: string
+  message: string
+  intervalMinutes: number
+  durationSeconds: number
+  animation: AvatarState
+  accent: string
+}
 
 export interface Reminder {
   id: ReminderId
@@ -135,7 +145,9 @@ export interface PixelmateApi {
   }
   reminders: {
     list: () => Promise<Reminder[]>
+    create: (input: NewReminderInput) => Promise<Reminder[]>
     update: (id: ReminderId, patch: Partial<Reminder>) => Promise<Reminder[]>
+    remove: (id: ReminderId) => Promise<Reminder[]>
     reset: () => Promise<Reminder[]>
     fireNow: (id: ReminderId) => Promise<void>
     acknowledge: (action: ReminderAction) => Promise<void>

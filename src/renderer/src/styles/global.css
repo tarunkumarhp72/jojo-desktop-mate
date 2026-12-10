@@ -1,25 +1,25 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-carbon-950: #050908;
-  --color-carbon-900: #090f0d;
-  --color-carbon-850: #0d1512;
-  --color-carbon-800: #121d18;
-  --color-carbon-700: #1a2a23;
-  --color-carbon-600: #24382f;
-  --color-carbon-500: #33493e;
+  --color-carbon-950: #09090b;
+  --color-carbon-900: #111113;
+  --color-carbon-850: #161618;
+  --color-carbon-800: #1e1e22;
+  --color-carbon-700: #27272c;
+  --color-carbon-600: #333339;
+  --color-carbon-500: #45454d;
 
-  --color-mint-100: #e2fdf2;
-  --color-mint-200: #b4f4dc;
-  --color-mint-300: #7fe9c3;
-  --color-mint-400: #45d3a4;
-  --color-mint-500: #1fb887;
-  --color-mint-600: #13936c;
+  --color-mint-100: #fafafa;
+  --color-mint-200: #e4e4e7;
+  --color-mint-300: #d4d4d8;
+  --color-mint-400: #f4f4f5;
+  --color-mint-500: #e4e4e7;
+  --color-mint-600: #a1a1aa;
 
-  --color-sand-100: #f6f3ea;
-  --color-sand-200: #e4dfd0;
-  --color-sand-300: #c9c4b3;
-  --color-sand-500: #8d8879;
+  --color-sand-100: #f4f4f5;
+  --color-sand-200: #e4e4e7;
+  --color-sand-300: #c4c4cc;
+  --color-sand-500: #8b8b96;
 
   --color-blush-400: #f0a58f;
 
@@ -47,7 +47,7 @@
   }
 
   ::selection {
-    background: rgb(69 211 164 / 0.28);
+    background: rgb(59 130 246 / 0.3);
   }
 
   ::-webkit-scrollbar {
@@ -60,22 +60,22 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #1f322a;
+    background: #27272f;
     border-radius: 999px;
     border: 2px solid transparent;
     background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #2c4438;
+    background: #363642;
     background-clip: content-box;
   }
 }
 
 @layer components {
   .pm-glass {
-    background: linear-gradient(160deg, rgb(12 22 18 / 0.92), rgb(8 15 12 / 0.86));
-    border: 1px solid rgb(255 255 255 / 0.09);
+    background: linear-gradient(160deg, rgb(20 20 24 / 0.94), rgb(12 12 15 / 0.9));
+    border: 1px solid rgb(255 255 255 / 0.1);
     box-shadow:
       0 18px 40px -18px rgb(0 0 0 / 0.75),
       inset 0 1px 0 rgb(255 255 255 / 0.06);
@@ -83,9 +83,9 @@
   }
 
   .pm-card {
-    background: linear-gradient(170deg, rgb(19 29 24 / 0.9), rgb(11 18 15 / 0.9));
-    border: 1px solid rgb(255 255 255 / 0.06);
-    border-radius: 1rem;
+    background: #121216;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 0.625rem;
   }
 
   .pm-focus:focus-visible {
