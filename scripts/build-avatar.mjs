@@ -22,11 +22,13 @@ const CLIPS = [
   { file: 'Breathing Idle.glb', name: 'Idle', sourceAnimation: 'Breathing Idle' },
   { file: 'Walking.glb', name: 'Walking', inPlace: true, sourceAnimation: 'Walking' },
   { file: 'Running.glb', name: 'Running', inPlace: true, sourceAnimation: 'Running' },
-  { file: 'Sitting.glb', name: 'Sitting', sourceAnimation: 'Sitting' },
-  // Blender-authored additions; `node scripts/blender...` emits BlenderExtras.
+  // Blender-authored additions; `blender -b -P scripts/blender/build_all_avatars.py -- boy-casual`
+  // emits BlenderExtras (mocap-retargeted drink/stretch/stand/posture/eye break).
   { file: 'BlenderExtras.glb', name: 'Drinking', sourceAnimation: 'drinking' },
   { file: 'BlenderExtras.glb', name: 'Stretching', sourceAnimation: 'stretching' },
   { file: 'BlenderExtras.glb', name: 'Standing', sourceAnimation: 'standing' },
+  { file: 'BlenderExtras.glb', name: 'Marching', sourceAnimation: 'marching' },
+  { file: 'BlenderExtras.glb', name: 'Sitting', sourceAnimation: 'sitting' },
   { file: 'BlenderExtras.glb', name: 'Talking', sourceAnimation: 'talking' },
   { file: 'BlenderExtras.glb', name: 'Happy', sourceAnimation: 'happy' },
   { file: 'BlenderExtras.glb', name: 'Thinking', sourceAnimation: 'thinking' },

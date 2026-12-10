@@ -8,6 +8,11 @@ export interface AvatarDefinition {
   file: string
   /** Y-axis rotation (radians) to orient the model's front toward +Z (the camera). */
   facingRotationY: number
+  /**
+   * Share of the model's full height spanned by its skeleton. Most rigs end in
+   * a head-top bone (1); the robot's skeleton stops below its big head.
+   */
+  boneHeightRatio?: number
 }
 
 export const AVATAR_CATALOG: AvatarDefinition[] = [
@@ -49,7 +54,8 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Playful animated robot mate',
     tag: 'Built in',
     file: 'character-robot.glb',
-    facingRotationY: 0
+    facingRotationY: 0,
+    boneHeightRatio: 0.91
   },
   {
     id: 'woman',

@@ -21,14 +21,11 @@ export function AvatarPicker({
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-mint-300/80">
-            Companion gallery
-          </p>
-          <h2 id="avatar-picker-title" className="mt-1 text-[15px] font-semibold text-sand-100">
-            Choose your avatar
+          <h2 id="avatar-picker-title" className="text-[13px] font-semibold text-sand-100">
+            Character
           </h2>
           <p className="mt-1 text-[11.5px] text-sand-500">
-            Select one companion card below. Only your selected avatar appears on the desktop.
+            The one you pick replaces the avatar on your desktop.
           </p>
         </div>
         <div className="flex items-center gap-2">

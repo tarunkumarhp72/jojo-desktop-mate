@@ -53,14 +53,13 @@ export function AvatarPanel({
   return (
     <>
       <PanelHeader
-        eyebrow="Avatar"
-        title="Your companion, your desktop"
-        description="Place it in a corner, pick a size, and decide how much it should get in the way. Everything here can also be changed from the tray menu."
+        title="Avatar"
+        description="Model, size and placement of the desktop character. The tray menu has the same options."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
-          <h2 className="text-[13px] font-semibold text-sand-100">Personality</h2>
+          <h2 className="text-[13px] font-semibold text-sand-100">Name</h2>
           <p className="mt-1 text-[11.5px] text-sand-500">The name shown on the speech bubble.</p>
           <div className="mt-3">
             <TextField
@@ -100,13 +99,13 @@ export function AvatarPanel({
             />
           </Row>
           <div className="h-px bg-white/5" />
-          <Row title="Resize grip" hint="Or drag the small grip in the bottom-left corner of the avatar.">
+          <Row title="Back to corner" hint="After dragging the avatar around, put it back in the corner above. Drag the grip at its bottom-left to resize.">
             <Button
               size="sm"
               variant="ghost"
               onClick={() => bridge.window.snapToCorner()}
             >
-              Snap now
+              Snap
             </Button>
           </Row>
         </Card>

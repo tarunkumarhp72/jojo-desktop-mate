@@ -221,7 +221,7 @@ export function useAvatarEngine(): AvatarEngine {
       later(() => {
         setBubble(null)
         setState('idle')
-      }, 6200)
+      }, 9000)
     })
 
     return () => {

@@ -93,7 +93,7 @@ function groundPosed(scene: THREE.Object3D): void {
 }
 
 /** Normalises any humanoid GLB to 1.78 m tall with the feet on the floor. */
-function prepareScene(source: THREE.Object3D, facingRotationY = 0): THREE.Group {
+function prepareScene(source: THREE.Object3D, facingRotationY = 0, boneHeightRatio = 1): THREE.Group {
   const scene = cloneSkeleton(source) as THREE.Group
   if (facingRotationY !== 0) {
     scene.rotation.y += facingRotationY
@@ -107,7 +107,7 @@ function prepareScene(source: THREE.Object3D, facingRotationY = 0): THREE.Group 
   const bounds = measure()
   const size = new THREE.Vector3()
   bounds.getSize(size)
-  const scale = size.y > 1e-6 ? 1.78 / size.y : 1
+  const scale = size.y > 1e-6 ? (1.78 * boneHeightRatio) / size.y : 1
   scene.scale.multiplyScalar(scale)
 
   scene.updateWorldMatrix(true, true)
@@ -145,12 +145,18 @@ function GltfCharacter({
   const seat = useRef<THREE.Vector3 | null>(null)
   const chair = useRef<THREE.Group>(null)
   const actions = useRef<Partial<Record<AvatarState, THREE.AnimationAction>>>({})
+  // Looping clip that takes over once the one-shot stand-up clip finishes.
+  const marching = useRef<THREE.AnimationAction | null>(null)
+  const standingHipsY = useRef(0)
+  const hipsBone = useRef<THREE.Object3D | null>(null)
   const active = useRef<THREE.AnimationAction | null>(null)
 
-  const facingRotationY = source === 'bundled' ? getAvatarDefinition(avatarChoice).facingRotationY : 0
+  const definition = source === 'bundled' ? getAvatarDefinition(avatarChoice) : null
+  const facingRotationY = definition?.facingRotationY ?? 0
+  const boneHeightRatio = definition?.boneHeightRatio ?? 1
   const prepared = useMemo(
-    () => (asset ? prepareScene(asset.scene, facingRotationY) : null),
-    [asset, facingRotationY]
+    () => (asset ? prepareScene(asset.scene, facingRotationY, boneHeightRatio) : null),
+    [asset, facingRotationY, boneHeightRatio]
   )
 
   useEffect(() => {
@@ -166,8 +172,8 @@ function GltfCharacter({
         ) ?? null
       if (clip) {
         const action = instance.clipAction(clip)
-        // Sitting down is a one-way move: play it once and hold the seated pose.
-        if (key === 'sitting') {
+        // Sitting down and getting up are one-way moves: play once and hold the end pose.
+        if (key === 'sitting' || key === 'standing') {
           action.setLoop(THREE.LoopOnce, 1)
           action.clampWhenFinished = true
         } else {
@@ -177,7 +183,28 @@ function GltfCharacter({
         byState[key] = action
       }
     }
+    // Some rigs (the robot) ship sit/stand as 0.4 s static poses: build a real rise between them.
+    const sitClip = byState.sitting?.getClip()
+    const standClip = byState.standing?.getClip() ?? byState.idle?.getClip()
+    if (sitClip && standClip && (byState.standing?.getClip().duration ?? 0) < 1) {
+      const rise = instance.clipAction(standUpClip(sitClip, standClip))
+      rise.setLoop(THREE.LoopOnce, 1)
+      rise.clampWhenFinished = true
+      byState.standing = rise
+    }
     actions.current = byState
+    const march = asset.animations.find((clip) => clip.name.toLowerCase().includes('march'))
+    marching.current = march ? instance.clipAction(march) : null
+    const onFinished = (event: { action: THREE.AnimationAction }): void => {
+      if (event.action !== byState.standing || active.current !== byState.standing) return
+      const next = marching.current ?? byState.idle
+      if (!next) return
+      next.reset().play()
+      byState.standing.crossFadeTo(next, 0.4, false)
+      active.current = next
+    }
+    instance.addEventListener('finished', onFinished as never)
+    document.body.dataset.avatarReady = 'true'
 
     const fallback = byState.idle ?? Object.values(byState)[0] ?? null
     if (fallback) {
@@ -185,6 +212,8 @@ function GltfCharacter({
       active.current = fallback
       instance.update(0)
       groundPosed(prepared)
+      hipsBone.current = findHips(prepared)
+      standingHipsY.current = hipsBone.current?.getWorldPosition(new THREE.Vector3()).y ?? 0
 
       // Sample the end of the sit clip to know where the chair seat goes.
       const sit = byState.sitting
@@ -203,6 +232,7 @@ function GltfCharacter({
     }
 
     return () => {
+      delete document.body.dataset.avatarReady
       instance.stopAllAction()
       mixer.current = null
       active.current = null
@@ -212,6 +242,7 @@ function GltfCharacter({
   useEffect(() => {
     const next = actions.current[state] ?? actions.current.idle
     const prev = active.current
+    if (prev && prev === marching.current && state === 'standing') return
     if (!next || next === prev) return
     next.stopFading()
     next.enabled = true
@@ -231,14 +262,11 @@ function GltfCharacter({
 
   const rig = useMemo(() => (prepared ? findRig(prepared) : null), [prepared])
   const glass = useRef<THREE.Group>(null)
-  const drinkingTime = useRef(0)
   const overlay = useRef({ state: state as AvatarState, weight: 0, time: 0 })
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
     mixer.current?.update(dt)
-    if (state === 'drinking') drinkingTime.current += dt
-    else drinkingTime.current = 0
     if (!prepared || !rig) return
 
     // Gestures without a clip: blend a bone pose over the idle animation.
@@ -255,7 +283,10 @@ function GltfCharacter({
     o.time += dt
 
     if (chair.current) {
-      const show = state === 'sitting' && !!seat.current
+      // The chair stays while the hips are low: sitting, and the start of standing up.
+      const hipsY = hipsBone.current?.getWorldPosition(new THREE.Vector3()).y ?? standingHipsY.current
+      const seated = hipsY < standingHipsY.current * 0.8
+      const show = !!seat.current && (state === 'sitting' || (state === 'standing' && seated))
       chair.current.visible = show || chair.current.scale.y > 0.02
       const k = 1 - Math.exp(-dt * 8)
       const s = chair.current.scale.y + ((show ? 1 : 0) - chair.current.scale.y) * k
@@ -275,21 +306,43 @@ function GltfCharacter({
     if (group.current) group.current.position.y = result.bounce
 
     if (glass.current) {
-      const t = active.current?.time ?? drinkingTime.current
-      const showGlass = (state === 'drinking' && t >= 0.15 && t <= 4.6) || result.bottle
+      // The drinking clip holds the bottle from start to end.
+      const showGlass = (state === 'drinking' && !!actions.current.drinking) || result.bottle
       glass.current.visible = showGlass
       if (showGlass) {
         const parent = glass.current.parent!
-        const handPos = rig.rightHand.getWorldPosition(new THREE.Vector3())
-        const handWorldQuat = rig.rightHand.getWorldQuaternion(new THREE.Quaternion())
         const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion())
-        // Lock the bottle rigidly inside the curled fist (palm center + thumb-side cap).
-        const fistOffset = new THREE.Vector3(0.022, 0.062, 0.006).applyQuaternion(handWorldQuat)
-        glass.current.position.copy(parent.worldToLocal(handPos.clone().add(fistOffset)))
-
-        const bottleLocalQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0))
-        const bottleWorldQuat = handWorldQuat.clone().multiply(bottleLocalQuat)
-        glass.current.quaternion.copy(parentWorldQuat.clone().invert().multiply(bottleWorldQuat))
+        const handPos = rig.rightHand.getWorldPosition(new THREE.Vector3())
+        let center: THREE.Vector3
+        let axis: THREE.Vector3
+        if (rig.rightIndex1 && rig.rightPinky1 && rig.rightMiddle1) {
+          // A fist holds a bottle across the palm: its axis runs along the knuckles,
+          // cap on the thumb/index side, centred between wrist and knuckles.
+          const index = rig.rightIndex1.getWorldPosition(new THREE.Vector3())
+          const pinky = rig.rightPinky1.getWorldPosition(new THREE.Vector3())
+          const middle = rig.rightMiddle1.getWorldPosition(new THREE.Vector3())
+          axis = index.clone().sub(pinky).normalize()
+          center = handPos.clone().lerp(middle, 0.75)
+        } else {
+          const handWorldQuat = rig.rightHand.getWorldQuaternion(new THREE.Quaternion())
+          axis = new THREE.Vector3(0, 0, 1).applyQuaternion(handWorldQuat)
+          center = handPos.clone().add(new THREE.Vector3(0.022, 0.062, 0.006).applyQuaternion(handWorldQuat))
+        }
+        // While sipping, swing the cap toward the lips so it never points past the face.
+        const head = rig.head.getWorldPosition(new THREE.Vector3())
+        const top = rig.headTop
+          ? rig.headTop.getWorldPosition(new THREE.Vector3())
+          : head.clone().add(new THREE.Vector3(0, 0.2, 0))
+        const headLen = top.distanceTo(head)
+        const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(prepared.getWorldQuaternion(new THREE.Quaternion()))
+        const mouth = head.clone().lerp(top, 0.05).addScaledVector(forward, headLen * 0.6)
+        const sip = THREE.MathUtils.clamp((2.4 - center.distanceTo(mouth) / headLen) / 1.0, 0, 1)
+        if (sip > 0) axis.lerp(mouth.clone().sub(center).normalize(), sip).normalize()
+        // Body of the bottle sits in the fist; the cap pokes out past the index finger.
+        center.addScaledVector(axis, 0.02)
+        glass.current.position.copy(parent.worldToLocal(center))
+        const bottleWorldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
+        glass.current.quaternion.copy(parentWorldQuat.invert().multiply(bottleWorldQuat))
       }
     }
   })
@@ -377,4 +430,30 @@ export function Character({
 }) {
   if (modelSource === 'procedural') return <ProceduralHuman state={state} />
   return <GltfCharacter state={state} source={modelSource} avatarChoice={avatarChoice} />
+}
+
+/** Seated pose -> short hold -> eased rise into the standing pose, from two pose clips. */
+function standUpClip(sit: THREE.AnimationClip, stand: THREE.AnimationClip): THREE.AnimationClip {
+  const times = [0, 0.45, 0.9, 1.35, 1.7]
+  const mix = [0, 0, 0.35, 0.85, 1]
+  const tracks: THREE.KeyframeTrack[] = []
+  for (const from of sit.tracks) {
+    const to = stand.tracks.find((track) => track.name === from.name)
+    if (!to) continue
+    const size = from.getValueSize()
+    const a = from.values.slice(from.values.length - size)
+    const b = to.values.slice(to.values.length - size)
+    const values: number[] = []
+    for (const k of mix) {
+      if (from instanceof THREE.QuaternionKeyframeTrack) {
+        const q = new THREE.Quaternion().fromArray(a).slerp(new THREE.Quaternion().fromArray(b), k)
+        values.push(q.x, q.y, q.z, q.w)
+      } else {
+        for (let i = 0; i < size; i++) values.push(a[i] + (b[i] - a[i]) * k)
+      }
+    }
+    const Track = from.constructor as new (name: string, times: number[], values: number[]) => THREE.KeyframeTrack
+    tracks.push(new Track(from.name, times, values))
+  }
+  return new THREE.AnimationClip('StandUp', times[times.length - 1], tracks)
 }

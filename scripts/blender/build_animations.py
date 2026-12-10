@@ -20,6 +20,9 @@ import math
 import os
 import re
 import shutil
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy
 from mathutils import Quaternion, Vector
@@ -86,14 +89,24 @@ def blend(a, b, t: float):
     return mix(a, b, smooth(t))
 
 
+# Hips pose location that makes the rig stand on the floor. Zero for rigs whose
+# rest pose is already grounded; Mixamo exports with the hips at the origin
+# carry the standing height in the animation instead (see main()).
+HIPS_BASE_LOCATION = Vector((0.0, 0.0, 0.0))
+
+# Yaw from Blender's -Y forward to the rig's own forward (Soldier faces +Y).
+FACING = Quaternion()
+
+
 def app_to_blender(vec) -> Vector:
-    """App (+x left, +y up, +z forward) -> Blender (+x left, -y forward, +z up)."""
-    return Vector((vec[0], -vec[2], vec[1]))
+    """App (+x left, +y up, +z forward) -> Blender world, in the rig's facing."""
+    return FACING @ Vector((vec[0], -vec[2], vec[1]))
 
 
 def blender_to_app(p: Vector) -> Vector:
-    """Blender (+x left, -y forward, +z up) -> app frame."""
-    return Vector((p.x, p.z, -p.y))
+    """Blender world -> app frame (character's left/up/forward)."""
+    q = FACING.inverted() @ Vector(p)
+    return Vector((q.x, q.z, -q.y))
 
 
 def normalized(vec) -> Vector:
@@ -135,6 +148,8 @@ def find(suffix: str, pose: bool = True):
 def reset_pose() -> None:
     for pb in armature.pose.bones:
         pb.location = (0.0, 0.0, 0.0)
+        if pb.parent is None and re.sub(r"^mixamorig\d*[:_]?", "", pb.name, flags=re.IGNORECASE).split(":")[-1] == HIPS:
+            pb.location = HIPS_BASE_LOCATION
         pb.rotation_mode = "QUATERNION"
         pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
         pb.scale = (1.0, 1.0, 1.0)
@@ -251,8 +266,9 @@ def set_hips(down: float = 0.0, lateral_left: float = 0.0, up: float = 0.0) -> N
     # Pose translation is in *armature* units; source armature scale = 0.01.
     scale = armature.matrix_world.to_scale().x
     pose_units_per_metre = 1.0 / scale if scale > 1e-6 else 1.0
-    hips.location.x = lateral_left * pose_units_per_metre
-    hips.location.y = (up - down) * pose_units_per_metre
+    hips.location = HIPS_BASE_LOCATION.copy()
+    hips.location.x += lateral_left * pose_units_per_metre
+    hips.location.y += (up - down) * pose_units_per_metre
     bpy.context.view_layer.update()
 
 
@@ -277,8 +293,8 @@ def head_tilt(amount_x: float = 0.0, amount_z: float = 0.0, yaw: float = 0.0) ->
     # applied in bone-local space (Blender pose quaternion = rest * local_delta).
     q_world = (armature.matrix_world @ head.matrix).to_quaternion()
     q_pose = head.rotation_quaternion.copy()
-    pitch = Quaternion(Vector((1.0, 0.0, 0.0)), amount_x * 0.08)
-    roll = Quaternion(Vector((0.0, -1.0, 0.0)), amount_z * 0.06)
+    pitch = Quaternion(FACING @ Vector((1.0, 0.0, 0.0)), amount_x * 0.08)
+    roll = Quaternion(FACING @ Vector((0.0, -1.0, 0.0)), amount_z * 0.06)
     turn = Quaternion(Vector((0.0, 0.0, 1.0)), yaw)
     world_delta = turn @ roll @ pitch
     local_delta = q_world.inverted() @ world_delta @ q_world
@@ -289,6 +305,22 @@ def head_tilt(amount_x: float = 0.0, amount_z: float = 0.0, yaw: float = 0.0) ->
 # ----------------------------------------------------------------------------
 # Clip pose samplers (app-frame directions per bone)
 # ----------------------------------------------------------------------------
+
+# Every clip a full companion avatar ships. Retargeted clips take their length
+# from the motion file; the number here is only used for keyframed ones.
+FULL_CLIPS: list[tuple[str, float]] = [
+    ("idle", 4.0),
+    ("walking", 1.0),
+    ("drinking", 6.0),
+    ("stretching", 8.0),
+    ("standing", 4.2),
+    ("marching", 3.6),
+    ("talking", 3.0),
+    ("happy", 1.6),
+    ("thinking", 8.0),
+    ("sitting", 6.0),
+    ("waving", 1.8),
+]
 
 CLIPS: list[tuple[str, float]] = [
     ("drinking", 5.0),
@@ -633,6 +665,370 @@ def apply_pose(pose: dict, extras: dict) -> None:
         head_tilt(head_x, head_z, head_yaw)
 
 
+# ----------------------------------------------------------------------------
+# Motion-capture retarget (Tripo text-to-motion clips in scripts/blender/motions)
+# ----------------------------------------------------------------------------
+#
+# The source skeleton is glTF-native (+x left, +y up, +z forward), which is the
+# app frame used above, so its world positions are used as-is. Every target bone
+# is aimed along the matching source bone direction, which keeps the pose
+# independent of limb lengths and rest poses. Hands, head and hips additionally
+# get a twist so palms, gaze and pelvis face the same way as the source.
+
+MOTIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "motions")
+
+# name -> (file, source start s, source end s, seconds blended back to the first frame)
+MOTION_CLIPS = {
+    "drinking": ("drink.glb", 0.0, 5.97, 1.5),
+    "stretching": ("stretch.glb", 0.0, 7.0, 1.8),
+    "standing": ("standup.glb", 0.0, 4.2, 0.0),
+    "marching": ("standup.glb", 4.4, 7.97, 0.6),
+    "sitting": ("posture.glb", 0.0, 5.97, 0.0),
+    "thinking": ("eyebreak.glb", 0.0, 7.97, 0.6),
+}
+
+# Target chain (mixamo suffixes) aimed along a source pair.
+RETARGET_CHAINS = [
+    ("Spine", "Spine1", "Spine1", "Spine2"),
+    ("Spine1", "Spine2", "Spine2", "Chest"),
+    ("Spine2", "Neck", "Chest", "Neck1"),
+    ("Neck", "Head", "Neck1", "Head"),
+    ("LeftShoulder", "LeftArm", "LeftShoulder", "LeftArm"),
+    ("LeftArm", "LeftForeArm", "LeftArm", "LeftForeArm"),
+    ("LeftForeArm", "LeftHand", "LeftForeArm", "LeftHand"),
+    ("RightShoulder", "RightArm", "RightShoulder", "RightArm"),
+    ("RightArm", "RightForeArm", "RightArm", "RightForeArm"),
+    ("RightForeArm", "RightHand", "RightForeArm", "RightHand"),
+    ("LeftUpLeg", "LeftLeg", "LeftLeg", "LeftShin"),
+    ("LeftLeg", "LeftFoot", "LeftShin", "LeftFoot"),
+    ("LeftFoot", "LeftToeBase", "LeftFoot", "LeftToeBase"),
+    ("RightUpLeg", "RightLeg", "RightLeg", "RightShin"),
+    ("RightLeg", "RightFoot", "RightShin", "RightFoot"),
+    ("RightFoot", "RightToeBase", "RightFoot", "RightToeBase"),
+]
+
+# Hands whose position (relative to the head) matters more than arm shape:
+# the bottle must reach the mouth, palms must cover the eyes.
+MOTION_HAND_IK = {"drinking": ("Right",), "thinking": ("Left", "Right")}
+
+# Source clips to keep in the exported GLB (by action name).
+KEEP_SOURCE_ACTIONS: set[str] = set()
+
+_motion_cache: dict = {}
+
+
+def _rotate_about_left(vec: Vector, angle: float) -> Vector:
+    """Pitch an app-frame vector forward (positive angle tips +y toward +z)."""
+    return Quaternion(Vector((1.0, 0.0, 0.0)), angle) @ vec
+
+
+def tweak_posture(frame: dict, t: float) -> dict:
+    """Exaggerate the source's mild slouch, then sit tall with knees hip-width."""
+    if t < 0.3:
+        w = 0.0
+    elif t < 1.2:
+        w = smooth((t - 0.3) / 0.9)
+    elif t < 2.8:
+        w = 1.0
+    else:
+        w = 1.0 - smooth((t - 2.8) / 1.2)
+    upright = smooth((t - 2.8) / 1.2) * 0.06
+    out = dict(frame)
+    for key, deg in ((("Spine1", "Spine2"), 14), (("Spine2", "Chest"), 22), (("Chest", "Neck1"), 26), (("Neck1", "Head"), 30)):
+        if key not in frame:
+            continue
+        out[key] = _rotate_about_left(frame[key], math.radians(deg) * w - upright)
+    for key in ("head_up", "head_fwd"):
+        out[key] = _rotate_about_left(frame[key], math.radians(24) * w)
+    for side in ("Left", "Right"):
+        out[(side + "Shoulder", side + "Arm")] = _rotate_about_left(frame[(side + "Shoulder", side + "Arm")], math.radians(20) * w)
+    # Knees and feet closer together than the source's wide seated stance.
+    for key in (("LeftLeg", "LeftShin"), ("RightLeg", "RightShin"), ("LeftShin", "LeftFoot"), ("RightShin", "RightFoot")):
+        d = Vector(frame[key])
+        d.x *= 0.35
+        out[key] = d.normalized()
+    return out
+
+
+def tweak_drinking(frame: dict, t: float) -> dict:
+    """The mocap chugs with the head thrown ~60 deg back; keep it to a calm sip."""
+    out = dict(frame)
+    for key, neutral, keep in (
+        ("head_up", Vector((0.0, 1.0, 0.0)), 0.45),
+        ("head_fwd", Vector((0.0, 0.0, 1.0)), 0.45),
+        (("Neck1", "Head"), Vector((0.0, 1.0, 0.0)), 0.6),
+        (("Chest", "Neck1"), Vector((0.0, 1.0, 0.0)), 0.7),
+    ):
+        out[key] = neutral.lerp(Vector(frame[key]), keep).normalized()
+    return out
+
+
+# Source time for each clip time, where a clip re-times its motion.
+def _stretch_time(t: float) -> float:
+    # Reach up (source 0-2.2 s), then hold the overhead reach while the torso
+    # bends side to side; the loop blend lowers the arms through the sides.
+    return min(t, 2.2)
+
+
+MOTION_TIMEMAP = {"stretching": _stretch_time}
+
+
+def tweak_stretching(frame: dict, t: float) -> dict:
+    """Side bend left then right while the arms stay overhead."""
+    left = smooth((t - 2.2) / 0.8) - smooth((t - 3.4) / 0.6)
+    right = smooth((t - 4.0) / 0.8) - smooth((t - 5.2) / 0.6)
+    angle = math.radians(24.0) * (right - left)
+    if abs(angle) < 1e-4:
+        return frame
+    out = dict(frame)
+    share = {
+        ("Spine1", "Spine2"): 0.3,
+        ("Spine2", "Chest"): 0.6,
+        ("Chest", "Neck1"): 0.9,
+    }
+    full = Quaternion(Vector((0.0, 0.0, 1.0)), angle)
+    for key, value in frame.items():
+        if key in share:
+            out[key] = Quaternion(Vector((0.0, 0.0, 1.0)), angle * share[key]) @ Vector(value)
+        elif key == "hips_offset" or str(key).endswith("_rel") or key in ("hips_up", "hips_left"):
+            continue
+        elif isinstance(key, tuple) and ("Leg" in key[0] or "Shin" in key[0] or "Foot" in key[0]):
+            continue
+        else:
+            out[key] = full @ Vector(value)
+    return out
+
+
+MOTION_TWEAKS = {"sitting": tweak_posture, "drinking": tweak_drinking, "stretching": tweak_stretching}
+
+
+def _vsub(a, b):
+    return Vector((a[0] - b[0], a[1] - b[1], a[2] - b[2]))
+
+
+def load_motion(file: str):
+    if file not in _motion_cache:
+        from motion_source import Motion, q_rotate
+
+        m = Motion(os.path.join(MOTIONS_DIR, file))
+        # Local "up"/"forward" of the source head, taken from its rest pose.
+        rest = {}
+        for i in m.order:
+            p = m.parent[i]
+            if p < 0:
+                rest[i] = m.rest_r[i]
+            else:
+                from motion_source import q_mul
+
+                rest[i] = q_mul(rest[p], m.rest_r[i])
+        head_rest = rest[m.index["Head"]]
+        inv = (head_rest[0], -head_rest[1], -head_rest[2], -head_rest[3])
+        m.head_up_local = q_rotate(inv, (0.0, 1.0, 0.0))
+        m.head_fwd_local = q_rotate(inv, (0.0, 0.0, 1.0))
+        w0 = m.world(0.0)
+        m.leg_len = _vsub(w0["LeftLeg"][0], w0["LeftShin"][0]).length + _vsub(w0["LeftShin"][0], w0["LeftFoot"][0]).length
+        # Standing hip height above the ankles: hip joint offset + straight leg.
+        hip_drop = w0["Hips"][0][1] - (w0["LeftLeg"][0][1] + w0["RightLeg"][0][1]) / 2.0
+        m.standing_hips = hip_drop + m.leg_len
+        _motion_cache[file] = m
+    return _motion_cache[file]
+
+
+def motion_frame(m, t: float) -> dict:
+    """Directions (app frame) for every retargeted bone, plus hips offset/up/left."""
+    from motion_source import q_rotate
+
+    w = m.world(t)
+    pos = {k: v[0] for k, v in w.items()}
+    out = {}
+    for _tb, _tc, sa, sb in RETARGET_CHAINS:
+        out[(sa, sb)] = _vsub(pos[sb], pos[sa]).normalized()
+    head_rot = w["Head"][1]
+    out["head_up"] = Vector(q_rotate(head_rot, m.head_up_local))
+    out["head_fwd"] = Vector(q_rotate(head_rot, m.head_fwd_local))
+    out["hips_up"] = _vsub(pos["Spine1"], pos["Hips"]).normalized()
+    out["hips_left"] = _vsub(pos["LeftLeg"], pos["RightLeg"]).normalized()
+    for side in ("Left", "Right"):
+        out[side + "_hand_rel"] = _vsub(pos[side + "Hand"], pos["Head"]) * (1.0 / m.leg_len)
+        out[side + "_mid"] = _vsub(pos[side + "HandMiddleEnd"], pos[side + "Hand"]).normalized()
+        out[side + "_thumb"] = _vsub(pos[side + "HandThumbEnd"], pos[side + "Hand"]).normalized()
+    # Hips relative to the point between the ankles, minus the standing height:
+    # zero when standing tall, negative y when seated, so feet stay planted.
+    ankles = (Vector(pos["LeftFoot"]) + Vector(pos["RightFoot"])) * 0.5
+    rel = Vector(pos["Hips"]) - ankles
+    rel.y -= m.standing_hips
+    out["hips_offset"] = rel * (1.0 / m.leg_len)
+    return out
+
+
+def mix_frames(a: dict, b: dict, u: float) -> dict:
+    if u <= 0.0:
+        return a
+    out = {}
+    for k, va in a.items():
+        vb = b[k]
+        mixed = va.lerp(vb, u)
+        out[k] = mixed if (k == "hips_offset" or str(k).endswith("_rel")) else (mixed.normalized() if mixed.length > 1e-6 else vb)
+    return out
+
+
+def twist_to(bone_name: str, axis_app, current_world: Vector, target_app) -> None:
+    """Rotate `bone` about `axis_app` so `current_world` lines up with `target_app` in that plane."""
+    pb = find(bone_name)
+    axis = app_to_blender(normalized(axis_app))
+    target = app_to_blender(normalized(target_app))
+    cur = current_world - axis * current_world.dot(axis)
+    tgt = target - axis * target.dot(axis)
+    if cur.length < 1e-6 or tgt.length < 1e-6:
+        return
+    cur.normalize()
+    tgt.normalize()
+    angle = math.atan2(axis.dot(cur.cross(tgt)), cur.dot(tgt))
+    q_world = (armature.matrix_world @ pb.matrix).to_quaternion()
+    delta = Quaternion(axis, angle)
+    pb.rotation_quaternion = pb.rotation_quaternion @ (q_world.inverted() @ delta @ q_world)
+    bpy.context.view_layer.update()
+
+
+def world_head(suffix: str) -> Vector:
+    return (armature.matrix_world @ find(suffix).matrix).translation.copy()
+
+
+_rest_cache: dict = {}
+
+
+def target_rest() -> dict:
+    """Rest-pose measurements of the target rig (cached per armature)."""
+    key = armature.name + str(id(armature.data))
+    if key not in _rest_cache:
+        reset_pose()
+        hips = world_head(HIPS)
+        leg = (world_head("LeftUpLeg") - world_head("LeftLeg")).length + (world_head("LeftLeg") - world_head("LeftFoot")).length
+        ankles = (world_head("LeftFoot") + world_head("RightFoot")) * 0.5
+        hip_drop = hips.z - (world_head("LeftUpLeg").z + world_head("RightUpLeg").z) / 2.0
+        # Standing reference: hips straight above the ankles at full leg length.
+        hips = Vector((ankles.x, ankles.y, ankles.z + hip_drop + leg))
+        # Local forward of the head bone at rest (character faces Blender -Y).
+        head = find(HEAD)
+        q = (armature.matrix_world @ head.matrix).to_quaternion()
+        _rest_cache[key] = {
+            "hips": hips,
+            "leg_len": leg,
+            "head_fwd_local": q.inverted() @ (FACING @ Vector((0.0, -1.0, 0.0))),
+            "head_world_rot": q.copy(),
+        }
+    return _rest_cache[key]
+
+
+def hand_ik(side: str, target_world: Vector) -> None:
+    """Two-bone IK of `side` arm to a world point, keeping the current elbow side."""
+    arm, fore, hand = side + "Arm", side + "ForeArm", side + "Hand"
+    s_w, e_w, h_w = world_head(arm), world_head(fore), world_head(hand)
+    shoulder = blender_to_app(s_w)
+    elbow = blender_to_app(e_w)
+    target = blender_to_app(target_world)
+    upper, lower = two_link_ik(shoulder, target, (e_w - s_w).length, (h_w - e_w).length, elbow + (elbow - shoulder) * 0.2)
+    aim_app(arm, fore, upper)
+    aim_app(fore, hand, lower)
+
+
+def orient_hand(frame: dict, side: str) -> None:
+    hand = side + "Hand"
+    if find_optional(hand + "Middle1") is None:
+        return
+    aim_app(hand, hand + "Middle1", frame[side + "_mid"])
+    thumb = find_optional(hand + "Thumb4") or find_optional(hand + "Thumb3") or find_optional(hand + "Thumb2")
+    if thumb is None:
+        return
+    # Match the palm normal (middle x thumb) rather than the thumb itself.
+    cur_mid = world_head(hand + "Middle1") - world_head(hand)
+    cur_thumb = (armature.matrix_world @ thumb.matrix).translation - world_head(hand)
+    src_normal = frame[side + "_mid"].cross(frame[side + "_thumb"])
+    twist_to(hand, frame[side + "_mid"], cur_mid.cross(cur_thumb), src_normal)
+
+
+def apply_motion(frame: dict, grip: bool = False, ik_hands=(), mouth_hand: str | None = None) -> None:
+    rest = target_rest()
+    reset_pose()
+    set_finger_pose(grip=grip, relaxed=True)
+
+    # Hips: place in world, then orient pelvis (up = toward spine, twist by leg line).
+    hips = find(HIPS)
+    offset = app_to_blender(frame["hips_offset"]) * rest["leg_len"]
+    world_target = rest["hips"] + offset
+    arm_space = armature.matrix_world.inverted() @ world_target
+    m = hips.matrix.copy()
+    m.translation = arm_space
+    hips.matrix = m
+    bpy.context.view_layer.update()
+    aim_app(HIPS, SPINE, frame["hips_up"])
+    twist_to(HIPS, frame["hips_up"], world_head("LeftUpLeg") - world_head("RightUpLeg"), frame["hips_left"])
+
+    for tb, tc, sa, sb in RETARGET_CHAINS:
+        if find_optional(tb) is None or find_optional(tc) is None:
+            continue
+        aim_app(tb, tc, frame[(sa, sb)])
+        if tb in ("LeftForeArm", "RightForeArm"):
+            orient_hand(frame, "Left" if tb.startswith("Left") else "Right")
+
+    # Head: apply the source head's rotation away from upright to this rig's own
+    # rest head orientation (head bones are tilted differently per rig).
+    head = find(HEAD)
+    up = Vector(frame["head_up"]).normalized()
+    fwd = Vector(frame["head_fwd"])
+    fwd = (fwd - up * fwd.dot(up)).normalized()
+    left = up.cross(fwd)
+    basis = [app_to_blender(left), app_to_blender(up), app_to_blender(fwd)]
+    rest_basis = [app_to_blender(Vector((1.0, 0.0, 0.0))), app_to_blender(Vector((0.0, 1.0, 0.0))), app_to_blender(Vector((0.0, 0.0, 1.0)))]
+    from mathutils import Matrix
+
+    m_now = Matrix((basis[0], basis[1], basis[2])).transposed()
+    m_rest = Matrix((rest_basis[0], rest_basis[1], rest_basis[2])).transposed()
+    delta = (m_now @ m_rest.inverted()).to_quaternion()
+    world_q = delta @ rest["head_world_rot"]
+    head_world = armature.matrix_world @ head.matrix
+    loc, _rot, scl = head_world.decompose()
+    head.matrix = armature.matrix_world.inverted() @ Matrix.LocRotScale(loc, world_q, scl)
+    bpy.context.view_layer.update()
+
+    for side in ik_hands:
+        target = world_head(HEAD) + app_to_blender(frame[side + "_hand_rel"]) * rest["leg_len"]
+        if mouth_hand == side:
+            # Mocap proportions put the fist at the brow; pull it to just in front
+            # of the mouth as it nears the face so the bottle meets the lips.
+            if find_optional("HeadTop_End") is not None:
+                head_len = (world_head("HeadTop_End") - world_head(HEAD)).length
+            else:
+                head_len = 0.25 * rest["leg_len"]
+            up = app_to_blender(frame["head_up"]).normalized()
+            fwd = app_to_blender(frame["head_fwd"]).normalized()
+            mouth = world_head(HEAD) + up * (0.05 * head_len) + fwd * (0.62 * head_len)
+            near = 1.0 - smooth((frame[side + "_hand_rel"].length - 0.22) / 0.25)
+            target = target.lerp(mouth - up * (0.1 * head_len), near)
+        hand_ik(side, target)
+        orient_hand(frame, side)
+
+
+def make_motion_clip(name: str) -> float:
+    file, start, end, loop_blend = MOTION_CLIPS[name]
+    m = load_motion(file)
+    end = min(end, m.duration)
+    duration = end - start
+    first = motion_frame(m, start)
+    frames = max(2, int(round(duration * FPS)))
+    remap = MOTION_TIMEMAP.get(name, lambda x: x)
+    for i in range(frames + 1):
+        t = min(i / FPS, duration)
+        frame = motion_frame(m, start + remap(t))
+        if loop_blend > 0.0:
+            frame = mix_frames(frame, first, smooth((t - (duration - loop_blend)) / loop_blend))
+        if name in MOTION_TWEAKS:
+            frame = MOTION_TWEAKS[name](frame, t)
+        apply_motion(frame, grip=(name == "drinking"), ik_hands=MOTION_HAND_IK.get(name, ()), mouth_hand="Right" if name == "drinking" else None)
+        insert_frame(i + 1)
+    return duration
+
+
 def insert_frame(frame: int) -> None:
     hips = find(HIPS)
     for pb in armature.pose.bones:
@@ -642,7 +1038,6 @@ def insert_frame(frame: int) -> None:
 
 
 def make_clip(name: str, duration: float) -> None:
-    fn = POSE_FN[name]
     action = bpy.data.actions.new(name)
     if armature.animation_data is None:
         armature.animation_data_create()
@@ -655,6 +1050,12 @@ def make_clip(name: str, duration: float) -> None:
     except Exception:
         pass
 
+    if name in MOTION_CLIPS and os.path.exists(os.path.join(MOTIONS_DIR, MOTION_CLIPS[name][0])):
+        real = make_motion_clip(name)
+        print(f"[blender] retargeted {name}: {real:.2f}s from {MOTION_CLIPS[name][0]}")
+        return
+
+    fn = POSE_FN[name]
     frames = max(2, int(round(duration * FPS)))
     for i in range(frames + 1):
         t = i / FPS
@@ -674,6 +1075,8 @@ def main() -> None:
         raise FileNotFoundError(SOURCE_PATH)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    # Set the frame rate before import so kept source clips keep their timing.
+    bpy.context.scene.render.fps = FPS
     bpy.ops.import_scene.gltf(filepath=SOURCE_PATH)
 
     armature = next(obj for obj in bpy.data.objects if obj.type == "ARMATURE")
@@ -685,11 +1088,48 @@ def main() -> None:
             obj.animation_data.action = None
             for track in list(obj.animation_data.nla_tracks):
                 obj.animation_data.nla_tracks.remove(track)
+    global HIPS_BASE_LOCATION
+    HIPS_BASE_LOCATION = Vector((0.0, 0.0, 0.0))
+    reset_pose()
+    rest_ankle = (armature.matrix_world @ find("LeftFoot").matrix).translation.z if find_optional("LeftFoot") else 0.0
+    if rest_ankle < 0.0 and bpy.data.actions:
+        # Feet below the floor at rest: borrow the standing offset from the source idle.
+        armature.animation_data_create()
+        armature.animation_data.action = bpy.data.actions[0]
+        try:
+            if bpy.data.actions[0].slots:
+                armature.animation_data.action_slot = bpy.data.actions[0].slots[0]
+        except Exception:
+            pass
+        bpy.context.scene.frame_set(1)
+        HIPS_BASE_LOCATION = find(HIPS).location.copy()
+        armature.animation_data.action = None
+        reset_pose()
+        print(f"[blender] rig rest is not grounded; hips base location {tuple(round(c, 3) for c in HIPS_BASE_LOCATION)}")
+
+    authored = {name for name, _ in CLIPS}
     for action in list(bpy.data.actions):
+        # Optionally keep the source's own mocap clips (e.g. Xbot's walk/agree).
+        if action.name in KEEP_SOURCE_ACTIONS and action.name not in authored:
+            action.use_fake_user = True
+            continue
         bpy.data.actions.remove(action)
 
     bpy.context.scene.render.fps = FPS
+    global FACING
+    FACING = Quaternion()
     reset_pose()
+    # Character's left is +x for a rig facing -Y; measure the rig's actual left.
+    left = None
+    for a, b in (("LeftUpLeg", "RightUpLeg"), ("UpperLeg.L", "UpperLeg.R"), ("LeftArm", "RightArm")):
+        if find_optional(a) is not None and find_optional(b) is not None:
+            left = (armature.matrix_world @ find(a).matrix).translation - (armature.matrix_world @ find(b).matrix).translation
+            break
+    if left is not None:
+        left.z = 0.0
+        if left.length > 1e-6:
+            FACING = Vector((1.0, 0.0, 0.0)).rotation_difference(left.normalized())
+    print(f"[blender] rig facing yaw {math.degrees(FACING.angle):.0f} deg")
 
     # Mesh hygiene.
     for obj in bpy.data.objects:

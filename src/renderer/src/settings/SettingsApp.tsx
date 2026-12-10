@@ -8,11 +8,11 @@ import { useDeskData } from './useDeskData'
 
 type Tab = 'overview' | 'reminders' | 'avatar' | 'general'
 
-const NAV: { id: Tab; label: string; icon: IconName; hint: string }[] = [
-  { id: 'overview', label: 'Overview', icon: 'home', hint: 'Today at a glance' },
-  { id: 'reminders', label: 'Reminders', icon: 'bell', hint: 'Interval and wording' },
-  { id: 'avatar', label: 'Avatar', icon: 'person', hint: 'Window and 3D model' },
-  { id: 'general', label: 'General', icon: 'sliders', hint: 'Startup, sound, data' }
+const NAV: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'overview', label: 'Overview', icon: 'home' },
+  { id: 'reminders', label: 'Reminders', icon: 'bell' },
+  { id: 'avatar', label: 'Avatar', icon: 'person' },
+  { id: 'general', label: 'General', icon: 'sliders' }
 ]
 
 function BrandMark() {
@@ -52,14 +52,13 @@ export function SettingsApp() {
   if (!data.settings) {
     return (
       <div className="grid h-screen place-items-center bg-carbon-950 text-[12px] text-sand-500">
-        Loading your companion…
+        Loading…
       </div>
     )
   }
 
   const settings = data.settings
   const paused = Boolean(data.status?.pausedUntil && data.status.pausedUntil > Date.now())
-  const active = NAV.find((item) => item.id === tab) ?? NAV[0]
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 md:flex-row">
@@ -68,7 +67,7 @@ export function SettingsApp() {
           <BrandMark />
           <div className="hidden sm:block">
             <p className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-sand-100">jojo-desktop-mate</p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-sand-500">Health companion</p>
+            <p className="text-[10.5px] text-sand-500">Desk break reminders</p>
           </div>
         </div>
 
@@ -90,19 +89,16 @@ export function SettingsApp() {
                 <span className={isActive ? 'text-mint-300' : 'text-sand-500 group-hover:text-sand-300'}>
                   <Icon name={item.icon} />
                 </span>
-                <span className="flex-1">
-                  <span className="block text-[12px] font-medium md:text-[12.5px]">{item.label}</span>
-                  <span className="hidden text-[10.5px] text-sand-500/80 md:block">{item.hint}</span>
-                </span>
+                <span className="flex-1 text-[12px] font-medium md:text-[12.5px]">{item.label}</span>
               </button>
             )
           })}
         </nav>
 
         <div className="hidden md:mt-auto md:block md:space-y-2">
-          <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+          <div className="px-2">
             <div className="flex items-center gap-1.5">
-              <span className={`h-1.5 w-1.5 rounded-full ${paused ? 'bg-amber-300' : 'bg-mint-400'}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${paused ? 'bg-amber-300' : 'bg-sand-100'}`} />
               <p className="text-[11px] font-medium text-sand-200">
                 {paused ? 'Reminders paused' : 'Reminders running'}
               </p>
@@ -112,24 +108,13 @@ export function SettingsApp() {
                 ? `Back in ${Math.max(1, Math.round(((data.status?.pausedUntil ?? 0) - Date.now()) / 60_000))} minutes.`
                 : `${data.reminders.filter((r) => r.enabled).length} habits active today.`}
             </p>
-            <button
-              type="button"
-              onClick={() => void data.pause(paused ? null : 60)}
-              className="pm-focus mt-2 w-full rounded-md bg-white/[0.06] py-1 text-[10.5px] font-medium text-sand-300 transition hover:bg-white/[0.1] hover:text-sand-100"
-            >
-              {paused ? 'Resume' : 'Pause 1 hour'}
-            </button>
           </div>
-          <p className="px-1 text-[10px] text-sand-500/70">v{data.version} · on-device only</p>
+          <p className="px-2 text-[10px] text-sand-500/70">v{data.version} · on-device only</p>
         </div>
       </aside>
 
       <main className="pm-scroll relative z-10 flex-1 overflow-y-auto">
         <div className="w-full px-4 pb-10 pt-5 sm:px-7 sm:pt-7 lg:px-9">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-mint-400/70">
-            {active.hint}
-          </p>
-
           {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
           {tab === 'reminders' && <Reminders data={data} />}
           {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}

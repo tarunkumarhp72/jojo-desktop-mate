@@ -23,6 +23,9 @@ type Listener<T> = (payload: T) => void
  */
 export function createDemoBridge(): PixelmateApi {
   const settings: AppSettings = { ...DEFAULT_SETTINGS, quietHours: { ...DEFAULT_SETTINGS.quietHours } }
+  // `?avatar=woman` previews a specific gallery avatar in the browser.
+  const avatarParam = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('avatar')
+  if (avatarParam) settings.avatarChoice = avatarParam as AppSettings['avatarChoice']
   let reminders: Reminder[] = DEFAULT_REMINDERS.map((reminder) => ({ ...reminder }))
   const events: { id: ReminderId; action: 'completed' | 'snoozed' | 'dismissed'; at: number }[] = []
   const demoModel: ModelInfo = { name: 'Demo human (procedural)', source: 'procedural', clipNames: [] }
@@ -225,5 +228,7 @@ export function createDemoBridge(): PixelmateApi {
     ;(window as unknown as { __pixelmate?: PixelmateApi }).__pixelmate = api
   }
 
+  // Handle for browser automation (screenshot tests drive avatar states through it).
+  if (typeof window !== 'undefined') (window as unknown as { __pixelmateDemo: PixelmateApi }).__pixelmateDemo = api
   return api
 }

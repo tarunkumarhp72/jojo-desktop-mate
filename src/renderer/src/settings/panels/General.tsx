@@ -16,9 +16,8 @@ export function General({
   return (
     <>
       <PanelHeader
-        eyebrow="General"
-        title="Background behaviour"
-        description="jojo-desktop-mate lives in the system tray. These settings control how it starts, when it stays quiet, and where your data is stored."
+        title="General"
+        description="Startup, quiet hours, sound and stored data. The app keeps running in the system tray."
       />
 
       <Card>
