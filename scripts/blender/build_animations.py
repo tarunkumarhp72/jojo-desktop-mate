@@ -375,58 +375,35 @@ def pose_walking(t: float, dur: float) -> tuple[dict, dict]:
 
 
 def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
-    # Key times in seconds; reach -> raise in front of chest -> sip -> lower -> return.
+    # Raise bottle up in front-right of shoulder/chest (cheers/hydration toast), hold, then lower.
     k_rest = v(-0.13, -0.96, 0.05)
     k_fore_rest = v(-0.06, -0.96, 0.12)
-    # Reach forward-right to pick up the glass without twisting behind the back.
-    k_reach_arm = v(-0.22, -0.78, 0.38)
-    k_reach_fore = v(-0.08, -0.35, 0.88)
-    # Elbow stays forward-down in front of chest; forearm angles up & inward toward mouth.
-    k_sip_arm = v(-0.20, -0.10, 0.92)
-    k_sip_fore = v(0.28, 0.88, 0.36)
-    k_sip_fore_tilt = v(0.24, 0.82, 0.50)
+    k_raise_arm = v(-0.26, -0.32, 0.91)
+    k_raise_fore = v(-0.04, 0.96, 0.26)
+    k_raise_arm_hi = v(-0.26, -0.22, 0.94)
+    k_raise_fore_hi = v(-0.04, 0.98, 0.20)
 
-    if t < 1.0:  # reach
-        u = t / 1.0
-        arm = blend(k_rest, k_reach_arm, u)
-        fore = blend(k_fore_rest, k_reach_fore, u)
-        head = 0.0
-    elif t < 1.45:  # pick up & raise
-        u = (t - 1.0) / 0.45
-        arm = blend(k_reach_arm, k_sip_arm, u)
-        fore = blend(k_reach_fore, k_sip_fore, u)
-        head = -0.1 * smooth(u)
-    elif t < 1.75:  # hold at mouth, slight head lean in
-        u = (t - 1.45) / 0.30
-        arm = k_sip_arm
-        fore = blend(k_sip_fore, k_sip_fore_tilt, math.sin(math.pi * u) * 0.5 + 0.5 * u)
-        head = -0.35
-    elif t < 2.45:  # sip: tilt forearm/glass + head back slightly
-        u = (t - 1.75) / 0.70
-        sip = math.sin(math.pi * u)
-        arm = k_sip_arm
-        fore = blend(k_sip_fore, k_sip_fore_tilt, sip)
-        head = -0.35 - 0.35 * sip
-    elif t < 3.05:  # lower slightly, glass still held
-        u = (t - 2.45) / 0.60
-        arm = k_sip_arm
-        fore = blend(k_sip_fore_tilt, k_sip_fore, u)
-        head = -0.35 * (1.0 - u)
-    elif t < 3.9:  # return glass to side
-        u = (t - 3.05) / 0.85
-        arm = blend(k_sip_arm, k_reach_arm, u)
-        fore = blend(k_sip_fore, k_reach_fore, u)
-        head = 0.0
-    else:  # release & relax
-        u = (t - 3.9) / (dur - 3.9)
-        arm = blend(k_reach_arm, k_rest, u)
-        fore = blend(k_reach_fore, k_fore_rest, u)
-        head = 0.0
+    if t < 0.85:  # raise up
+        u = smooth(t / 0.85)
+        arm = blend(k_rest, k_raise_arm, u)
+        fore = blend(k_fore_rest, k_raise_fore, u)
+        head = -0.04 * u
+    elif t < 3.45:  # hold raised with a gentle toast lift
+        u = (t - 0.85) / 2.60
+        bob = 0.5 - 0.5 * math.cos(2.0 * math.pi * u)
+        arm = blend(k_raise_arm, k_raise_arm_hi, bob)
+        fore = blend(k_raise_fore, k_raise_fore_hi, bob)
+        head = -0.04 - 0.04 * bob
+    else:  # lower back to rest
+        u = smooth((t - 3.45) / max(0.2, dur - 3.45))
+        arm = blend(k_raise_arm, k_rest, u)
+        fore = blend(k_raise_fore, k_fore_rest, u)
+        head = -0.04 * (1.0 - u)
 
     pose = idle_pose(t, dur, amp=0.25)
     pose[R_ARM] = arm
     pose[R_FORE] = fore
-    # Keep left arm relaxed cleanly at the side so it never clips wider jackets.
+    # Keep left arm relaxed cleanly at the side.
     pose[L_ARM] = list(ARMS_DOWN_LEFT)
     pose[L_FORE] = list(ARMS_DOWN_LEFT_FORE)
     return pose, {
@@ -436,7 +413,7 @@ def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
         "head_x": head,
         "head_z": 0.0,
         "right_arm_ik_mouth": False,
-        "finger_grip": 0.8 <= t <= 3.05,
+        "finger_grip": 0.2 <= t <= dur - 0.25,
     }
 
 
@@ -679,7 +656,6 @@ MOTIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "motions"
 
 # name -> (file, source start s, source end s, seconds blended back to the first frame)
 MOTION_CLIPS = {
-    "drinking": ("drink.glb", 0.0, 5.97, 1.5),
     "stretching": ("stretch.glb", 0.0, 7.0, 1.8),
     "standing": ("standup.glb", 0.0, 4.2, 0.0),
     "marching": ("standup.glb", 4.4, 7.97, 0.6),
