@@ -1,5 +1,5 @@
-import { app, BrowserWindow, powerMonitor } from 'electron'
-import { initDb, readRuntime, writeRuntime } from './db'
+import { app, BrowserWindow, nativeTheme, powerMonitor } from 'electron'
+import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
 import { createAvatarWindow, createSettingsWindow, getAvatarWindow, showAvatar } from './windows'
@@ -21,6 +21,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     initDb()
+    nativeTheme.themeSource = getSettings().theme ?? 'system'
     registerIpc()
     createTray()
 

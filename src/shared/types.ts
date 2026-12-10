@@ -45,6 +45,7 @@ export interface Reminder {
 
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type SizePreset = 'small' | 'medium' | 'large'
+export type ThemeMode = 'system' | 'light' | 'dark'
 export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'xbot' | 'robot' | 'woman'
 
 export interface QuietHours {
@@ -77,6 +78,7 @@ export interface AppSettings {
   modelPath: string | null
   /** Built-in avatar variant used when modelSource is `bundled`. */
   avatarChoice: AvatarChoice
+  theme: ThemeMode
 }
 
 export interface ReminderFire {
