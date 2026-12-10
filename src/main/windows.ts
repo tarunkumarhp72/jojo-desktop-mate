@@ -45,6 +45,17 @@ function baseWindowOptions(): Electron.BrowserWindowConstructorOptions {
   }
 }
 
+function fitAvatarSize(preset: SizePreset, area: Electron.Rectangle): { width: number; height: number } {
+  const base = SIZE_PRESETS[preset]
+  const maxW = Math.max(200, area.width - MARGIN * 2)
+  const maxH = Math.max(300, area.height - MARGIN * 2)
+  const ratio = Math.min(1, maxW / base.width, maxH / base.height)
+  return {
+    width: Math.round(base.width * ratio),
+    height: Math.round(base.height * ratio)
+  }
+}
+
 function cornerPosition(corner: Corner, size: { width: number; height: number }): { x: number; y: number } {
   const area = screen.getPrimaryDisplay().workArea
   const right = area.x + area.width - size.width - MARGIN
@@ -86,7 +97,7 @@ export function createAvatarWindow(): BrowserWindow {
   if (getAvatarWindow()) return avatarWindow as BrowserWindow
 
   const settings = getSettings()
-  const size = SIZE_PRESETS[settings.sizePreset]
+  const size = fitAvatarSize(settings.sizePreset, screen.getPrimaryDisplay().workArea)
   const saved = settings.position
   const position = saved ? clampToDisplays(saved.x, saved.y, size) : cornerPosition(settings.corner, size)
 
@@ -132,7 +143,7 @@ export function createAvatarWindow(): BrowserWindow {
   // jojo-desktop-mate is a temporary reminder companion: stay hidden until a reminder
   // (or an explicit user preview / tray action) asks it to appear.
   avatarWindow.once('ready-to-show', () => {
-    if (settings.clickThrough) setIgnoreMouse(true)
+    setIgnoreMouse(true)
   })
 
   avatarWindow.on('closed', () => {
@@ -158,12 +169,18 @@ export function createSettingsWindow(): BrowserWindow {
     return existing
   }
 
+  const area = screen.getPrimaryDisplay().workArea
+  const minWidth = Math.min(640, Math.max(480, area.width - 24))
+  const minHeight = Math.min(520, Math.max(400, area.height - 24))
+  const width = Math.min(1080, Math.max(minWidth, area.width - 48))
+  const height = Math.min(760, Math.max(minHeight, area.height - 48))
+
   settingsWindow = new BrowserWindow({
     ...baseWindowOptions(),
-    width: 1080,
-    height: 760,
-    minWidth: 640,
-    minHeight: 520,
+    width,
+    height,
+    minWidth,
+    minHeight,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#09090b' : '#f5f5f7',
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -217,7 +234,7 @@ export function showAvatar(): void {
   const win = getAvatarWindow() ?? createAvatarWindow()
   win.showInactive()
   applyAlwaysOnTop(win, getSettings().alwaysOnTop)
-  if (getSettings().clickThrough) setIgnoreMouse(true)
+  setIgnoreMouse(true)
 }
 
 export function hideAvatar(): void {
@@ -251,7 +268,14 @@ function easeInOut(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 }
 
-function slideWindowX(win: BrowserWindow, toX: number, durationMs: number, run: number): Promise<void> {
+function slideWindowX(
+  win: BrowserWindow,
+  toX: number,
+  fixedY: number,
+  size: { width: number; height: number },
+  durationMs: number,
+  run: number
+): Promise<void> {
   const fromX = win.getBounds().x
   const started = Date.now()
   stopMotionTimer()
@@ -268,7 +292,12 @@ function slideWindowX(win: BrowserWindow, toX: number, durationMs: number, run: 
         return
       }
       const progress = Math.min(1, (Date.now() - started) / durationMs)
-      win.setPosition(Math.round(fromX + (toX - fromX) * easeInOut(progress)), win.getBounds().y)
+      win.setBounds({
+        x: Math.round(fromX + (toX - fromX) * easeInOut(progress)),
+        y: fixedY,
+        width: size.width,
+        height: size.height
+      })
       if (progress >= 1) finish()
     }, 16)
   })
@@ -279,16 +308,24 @@ function reminderDisplay(win: BrowserWindow): Electron.Display {
   return win.isVisible() ? screen.getDisplayMatching(win.getBounds()) : screen.getDisplayNearestPoint(cursor)
 }
 
-function edgeGeometry(win: BrowserWindow): { leftX: number; rightX: number; bottomY: number; startLeftX: number; startRightX: number } {
+function edgeGeometry(win: BrowserWindow): {
+  size: { width: number; height: number }
+  leftX: number
+  rightX: number
+  bottomY: number
+  startLeftX: number
+  startRightX: number
+} {
   const area = reminderDisplay(win).workArea
-  const bounds = win.getBounds()
+  const size = fitAvatarSize(getSettings().sizePreset, area)
   const margin = 12
-  const bottomY = Math.round(area.y + area.height - bounds.height - margin)
+  const bottomY = Math.round(area.y + area.height - size.height - margin)
   return {
+    size,
     leftX: Math.round(area.x + margin),
-    rightX: Math.round(area.x + area.width - bounds.width - margin),
+    rightX: Math.round(area.x + area.width - size.width - margin),
     bottomY,
-    startLeftX: Math.round(area.x - bounds.width - 4),
+    startLeftX: Math.round(area.x - size.width - 4),
     startRightX: Math.round(area.x + area.width + 4)
   }
 }
@@ -305,12 +342,12 @@ export async function showReminderAtEdge(
   const startX = leftToRight ? geometry.startLeftX : geometry.startRightX
   const endX = leftToRight ? geometry.rightX : geometry.leftX
 
-  win.setPosition(startX, geometry.bottomY)
+  win.setBounds({ x: startX, y: geometry.bottomY, width: geometry.size.width, height: geometry.size.height })
   win.showInactive()
   applyAlwaysOnTop(win, getSettings().alwaysOnTop)
-  if (getSettings().clickThrough) setIgnoreMouse(true)
+  setIgnoreMouse(true)
   sendMotion({ phase: 'enter', direction })
-  await slideWindowX(win, endX, 4200, run)
+  await slideWindowX(win, endX, geometry.bottomY, geometry.size, 4200, run)
   if (run !== motionRun) return null
   sendMotion({ phase: 'stop', direction })
   return direction
@@ -328,7 +365,7 @@ export async function leaveAvatarAtEdge(sendMotion: (payload: AvatarMotionPayloa
   const exitX = atLeft ? geometry.startLeftX : geometry.startRightX
 
   sendMotion({ phase: 'exit', direction })
-  await slideWindowX(win, exitX, 1800, run)
+  await slideWindowX(win, exitX, bounds.y, geometry.size, 1800, run)
   if (run !== motionRun) return
   win.hide()
   sendMotion({ phase: 'hidden' })
@@ -350,7 +387,8 @@ export function toggleAvatar(): boolean {
 
 export function applySizePreset(preset: SizePreset): void {
   const win = getAvatarWindow()
-  const size = SIZE_PRESETS[preset]
+  const area = win ? reminderDisplay(win).workArea : screen.getPrimaryDisplay().workArea
+  const size = fitAvatarSize(preset, area)
   updateSettings({ sizePreset: preset })
 
   if (!win) {
@@ -369,9 +407,9 @@ export function moveToCorner(corner: Corner): void {
   const win = getAvatarWindow()
   updateSettings({ corner })
   if (!win) return
-  const bounds = win.getBounds()
-  const position = cornerPosition(corner, { width: bounds.width, height: bounds.height })
-  win.setPosition(position.x, position.y, true)
+  const size = fitAvatarSize(getSettings().sizePreset, reminderDisplay(win).workArea)
+  const position = cornerPosition(corner, size)
+  win.setBounds({ x: position.x, y: position.y, width: size.width, height: size.height }, true)
   updateSettings({ position })
 }
 
@@ -403,7 +441,7 @@ export function startDrag(point: { x: number; y: number }): void {
       width: bounds.width,
       height: bounds.height
     })
-    win.setPosition(target.x, target.y)
+    win.setBounds({ x: target.x, y: target.y, width: bounds.width, height: bounds.height })
   }, 16)
 }
 

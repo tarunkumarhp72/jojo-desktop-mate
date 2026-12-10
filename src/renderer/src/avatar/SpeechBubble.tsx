@@ -26,7 +26,7 @@ export function SpeechBubble({ bubble, name, canCountDown, onPrimary, onDefer, o
   return (
     <div
       data-interactive="true"
-      className="pointer-events-auto absolute bottom-[54%] left-1/2 z-20 w-[min(93%,330px)] -translate-x-1/2"
+      className="pointer-events-auto absolute bottom-[57%] left-1/2 z-20 w-[min(93%,330px)] -translate-x-1/2"
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="pm-glass animate-bubble-in relative rounded-2xl px-3 pb-2.5 pt-2.5">

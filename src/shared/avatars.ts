@@ -17,6 +17,14 @@ export interface AvatarDefinition {
 
 export const AVATAR_CATALOG: AvatarDefinition[] = [
   {
+    id: 'remy',
+    label: 'Remy',
+    description: 'Realistic casual boy companion',
+    tag: 'Built in',
+    file: 'character-remy.glb',
+    facingRotationY: 0
+  },
+  {
     id: 'girl',
     label: 'Girl',
     description: 'Stylish full-body companion',

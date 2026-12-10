@@ -57,10 +57,33 @@ SPINE1 = "Spine1"
 SPINE2 = "Spine2"
 NECK = "Neck"
 
+MALE_STYLE = False
+
 ARMS_DOWN_RIGHT = [-0.13, -0.96, 0.05]
 ARMS_DOWN_LEFT = [0.13, -0.96, 0.05]
 ARMS_DOWN_RIGHT_FORE = [-0.06, -0.96, 0.12]
 ARMS_DOWN_LEFT_FORE = [0.06, -0.96, 0.12]
+
+MALE_ARMS_DOWN_RIGHT = [-0.21, -0.94, 0.07]
+MALE_ARMS_DOWN_LEFT = [0.21, -0.94, 0.07]
+MALE_ARMS_DOWN_RIGHT_FORE = [-0.11, -0.90, 0.22]
+MALE_ARMS_DOWN_LEFT_FORE = [0.11, -0.90, 0.22]
+
+
+def _arms_down():
+    if MALE_STYLE:
+        return (
+            list(MALE_ARMS_DOWN_RIGHT),
+            list(MALE_ARMS_DOWN_RIGHT_FORE),
+            list(MALE_ARMS_DOWN_LEFT),
+            list(MALE_ARMS_DOWN_LEFT_FORE),
+        )
+    return (
+        list(ARMS_DOWN_RIGHT),
+        list(ARMS_DOWN_RIGHT_FORE),
+        list(ARMS_DOWN_LEFT),
+        list(ARMS_DOWN_LEFT_FORE),
+    )
 
 # ----------------------------------------------------------------------------
 # Vector helpers (app frame: +x left, +y up, +z forward)
@@ -118,11 +141,12 @@ def normalized(vec) -> Vector:
 
 
 def base_pose() -> dict:
+    ra, rf, la, lf = _arms_down()
     return {
-        R_ARM: list(ARMS_DOWN_RIGHT),
-        R_FORE: list(ARMS_DOWN_RIGHT_FORE),
-        L_ARM: list(ARMS_DOWN_LEFT),
-        L_FORE: list(ARMS_DOWN_LEFT_FORE),
+        R_ARM: ra,
+        R_FORE: rf,
+        L_ARM: la,
+        L_FORE: lf,
     }
 
 
@@ -231,7 +255,7 @@ def set_finger_pose(grip: bool = False, relaxed: bool = True) -> None:
     """Shape five fingers; silently skipped on simplified finger-less rigs."""
     if not relaxed and not grip:
         return
-    curl = 1.55 if grip else 0.18
+    curl = 1.55 if grip else (0.42 if MALE_STYLE else 0.18)
     for side in ("Right", "Left"):
         prefix = side + "Hand"
         for finger in ("Index", "Middle", "Ring", "Pinky"):
@@ -335,8 +359,13 @@ CLIPS: list[tuple[str, float]] = [
 
 def pose_idle(t: float, dur: float) -> tuple[dict, dict]:
     phase = 2.0 * math.pi * t / dur
-    pose = idle_pose(t, dur)
-    extras = {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.012 * math.sin(phase)}
+    pose = idle_pose(t, dur, amp=0.55 if MALE_STYLE else 1.0)
+    if MALE_STYLE:
+        pose[R_LEG] = v(-0.06, -0.98, 0.02)
+        pose[R_SHIN] = v(-0.04, -0.98, 0.02)
+        pose[L_LEG] = v(0.06, -0.98, 0.02)
+        pose[L_SHIN] = v(0.04, -0.98, 0.02)
+    extras = {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": (0.007 if MALE_STYLE else 0.012) * math.sin(phase)}
     return pose, extras
 
 
@@ -347,12 +376,15 @@ def pose_walking(t: float, dur: float) -> tuple[dict, dict]:
     pose = base_pose()
 
     # Legs: right leg forward on +swing; left leg opposite phase.
-    right_thigh = v(-0.10, -0.86, 0.30 * swing)
-    left_thigh = v(0.10, -0.86, -0.30 * swing)
+    thigh_x = 0.02 if MALE_STYLE else 0.10
+    shin_x = 0.02 if MALE_STYLE else 0.08
+    stride = 0.34 if MALE_STYLE else 0.30
+    right_thigh = v(-thigh_x, -0.86, stride * swing)
+    left_thigh = v(thigh_x, -0.86, -stride * swing)
     knee_r = max(0.0, -cos) * 0.45 + 0.12
     knee_l = max(0.0, cos) * 0.45 + 0.12
-    right_shin = v(-0.08, -0.95, knee_r * 0.35)
-    left_shin = v(0.08, -0.95, knee_l * 0.35)
+    right_shin = v(-shin_x, -0.95, knee_r * 0.35)
+    left_shin = v(shin_x, -0.95, knee_l * 0.35)
     pose[R_LEG] = right_thigh
     pose[R_SHIN] = right_shin
     pose[L_LEG] = left_thigh
@@ -361,15 +393,17 @@ def pose_walking(t: float, dur: float) -> tuple[dict, dict]:
     pose[L_FOOT] = v(0.0, -1.0, -0.12 * swing)
 
     # Arms swing opposite the same-side leg, shoulders relaxed.
-    pose[R_ARM] = v(-0.14, -0.88, -0.30 * swing)
-    pose[R_FORE] = v(-0.06, -0.82, 0.18 - 0.10 * swing)
-    pose[L_ARM] = v(0.14, -0.88, 0.30 * swing)
-    pose[L_FORE] = v(0.06, -0.82, 0.18 + 0.10 * swing)
+    arm_x = 0.21 if MALE_STYLE else 0.14
+    fore_x = 0.10 if MALE_STYLE else 0.06
+    pose[R_ARM] = v(-arm_x, -0.88, -stride * swing)
+    pose[R_FORE] = v(-fore_x, -0.80, 0.24 - 0.12 * swing)
+    pose[L_ARM] = v(arm_x, -0.88, stride * swing)
+    pose[L_FORE] = v(fore_x, -0.80, 0.24 + 0.12 * swing)
 
     extras = {
         "hips_down": 0.0,
-        "hips_lateral": 0.012 * swing,
-        "hips_up": 0.028 * abs(math.sin(phase * 2.0)),
+        "hips_lateral": (0.003 if MALE_STYLE else 0.012) * swing,
+        "hips_up": 0.024 * abs(math.sin(phase * 2.0)),
     }
     return pose, extras
 
@@ -598,10 +632,13 @@ def pose_waving(t: float, dur: float) -> tuple[dict, dict]:
     presence = enter * exit_
     swing = math.sin(phase)
     pose = idle_pose(t, dur, amp=0.3)
-    pose[R_ARM] = mix(list(ARMS_DOWN_RIGHT), v(-0.55, 0.55, 0.18), presence)
-    pose[R_FORE] = mix(list(ARMS_DOWN_RIGHT_FORE), v(-0.30 + 0.35 * swing, 0.95, 0.15), presence)
-    pose[L_ARM] = v(0.15, -0.94, 0.05)
-    return pose, {"hips_down": 0.0, "hips_lateral": 0.008 * swing * presence, "hips_up": 0.0, "head_x": -0.05 * presence, "head_z": 0.15 * presence + 0.04 * swing * presence}
+    ra, rf, la, _lf = _arms_down()
+    pose[R_ARM] = mix(ra, v(-0.62 if MALE_STYLE else -0.55, 0.55, 0.18), presence)
+    pose[R_FORE] = mix(rf, v(-0.25 + 0.32 * swing, 0.95, 0.15), presence)
+    pose[L_ARM] = la
+    head_tilt_z = 0.05 if MALE_STYLE else 0.15
+    hip_sway = 0.002 if MALE_STYLE else 0.008
+    return pose, {"hips_down": 0.0, "hips_lateral": hip_sway * swing * presence, "hips_up": 0.0, "head_x": -0.04 * presence, "head_z": head_tilt_z * presence + 0.03 * swing * presence}
 
 
 POSE_FN = {
@@ -742,10 +779,11 @@ def tweak_posture(frame: dict, t: float) -> dict:
         out[key] = _rotate_about_left(frame[key], math.radians(24) * w)
     for side in ("Left", "Right"):
         out[(side + "Shoulder", side + "Arm")] = _rotate_about_left(frame[(side + "Shoulder", side + "Arm")], math.radians(20) * w)
-    # Knees and feet closer together than the source's wide seated stance.
+    # Knees and feet closer together for slim rigs, natural hip-width stance for male rigs.
+    knee_scale = 0.90 if MALE_STYLE else 0.35
     for key in (("LeftLeg", "LeftShin"), ("RightLeg", "RightShin"), ("LeftShin", "LeftFoot"), ("RightShin", "RightFoot")):
         d = Vector(frame[key])
-        d.x *= 0.35
+        d.x *= knee_scale
         out[key] = d.normalized()
     return out
 
@@ -753,11 +791,12 @@ def tweak_posture(frame: dict, t: float) -> dict:
 def tweak_drinking(frame: dict, t: float) -> dict:
     """The mocap chugs with the head thrown ~60 deg back; keep it to a calm sip."""
     out = dict(frame)
+    keep_head = 0.25 if MALE_STYLE else 0.45
     for key, neutral, keep in (
-        ("head_up", Vector((0.0, 1.0, 0.0)), 0.45),
-        ("head_fwd", Vector((0.0, 0.0, 1.0)), 0.45),
-        (("Neck1", "Head"), Vector((0.0, 1.0, 0.0)), 0.6),
-        (("Chest", "Neck1"), Vector((0.0, 1.0, 0.0)), 0.7),
+        ("head_up", Vector((0.0, 1.0, 0.0)), keep_head),
+        ("head_fwd", Vector((0.0, 0.0, 1.0)), keep_head),
+        (("Neck1", "Head"), Vector((0.0, 1.0, 0.0)), 0.45 if MALE_STYLE else 0.6),
+        (("Chest", "Neck1"), Vector((0.0, 1.0, 0.0)), 0.55 if MALE_STYLE else 0.7),
     ):
         out[key] = neutral.lerp(Vector(frame[key]), keep).normalized()
     return out
