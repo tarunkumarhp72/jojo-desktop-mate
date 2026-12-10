@@ -100,10 +100,11 @@ export const OVERLAY_STATES: ReadonlySet<AvatarState> = new Set([
   'talking'
 ])
 
-interface Rig {
+export interface Rig {
   rightArm: THREE.Bone
   rightFore: THREE.Bone
   rightHand: THREE.Bone
+  rightMiddle1?: THREE.Bone
   leftArm: THREE.Bone
   leftFore: THREE.Bone
   leftHand: THREE.Bone
@@ -122,7 +123,7 @@ function findBone(root: THREE.Object3D, suffix: string): THREE.Bone | null {
 }
 
 export function findRig(root: THREE.Object3D): Rig | null {
-  const names: Record<keyof Rig, string> = {
+  const names: Record<keyof Omit<Rig, 'rightMiddle1'>, string> = {
     rightArm: 'RightArm',
     rightFore: 'RightForeArm',
     rightHand: 'RightHand',
@@ -133,11 +134,12 @@ export function findRig(root: THREE.Object3D): Rig | null {
     headTop: 'HeadTop_End'
   }
   const rig: Partial<Rig> = {}
-  for (const [key, name] of Object.entries(names) as [keyof Rig, string][]) {
+  for (const [key, name] of Object.entries(names) as [keyof Omit<Rig, 'rightMiddle1'>, string][]) {
     const bone = findBone(root, name)
     if (!bone) return null
     rig[key] = bone
   }
+  rig.rightMiddle1 = findBone(root, 'RightHandMiddle1') ?? undefined
   return rig as Rig
 }
 
