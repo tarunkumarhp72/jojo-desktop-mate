@@ -1,4 +1,4 @@
-import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
+import { BrowserWindow, app, clipboard, ipcMain, nativeTheme, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import type {
   AppSettings,
@@ -67,6 +67,7 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
   if ('clickThrough' in patch) setIgnoreMouse(next.clickThrough)
   if ('launchAtLogin' in patch) applyLaunchAtLogin(next.launchAtLogin)
   if ('sizePreset' in patch) applySizePreset(next.sizePreset)
+  if ('theme' in patch) nativeTheme.themeSource = next.theme
   broadcast(IPC.settingsChanged, next)
 }
 
