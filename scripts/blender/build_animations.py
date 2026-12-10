@@ -267,18 +267,19 @@ def idle_pose(t: float, dur: float, amp: float = 1.0) -> dict:
     return pose
 
 
-def head_tilt(amount_x: float = 0.0, amount_z: float = 0.0) -> None:
-    """Small local head nod/side tilt on top of rest orientation."""
+def head_tilt(amount_x: float = 0.0, amount_z: float = 0.0, yaw: float = 0.0) -> None:
+    """Small local head pitch/roll/yaw on top of rest orientation."""
     head = find(HEAD)
     from mathutils import Quaternion
 
-    # Small world-space pitch (x) / roll (z) around head origin, applied in
-    # bone-local space (Blender pose quaternion = rest * local_delta).
+    # Small world-space pitch (x), roll (y), and yaw (z) around head origin,
+    # applied in bone-local space (Blender pose quaternion = rest * local_delta).
     q_world = (armature.matrix_world @ head.matrix).to_quaternion()
     q_pose = head.rotation_quaternion.copy()
-    pitch = Quaternion(Vector((1.0, 0.0, 0.0)), amount_x * 0.06)
-    roll = Quaternion(Vector((0.0, -1.0, 0.0)), amount_z * 0.05)
-    world_delta = roll @ pitch
+    pitch = Quaternion(Vector((1.0, 0.0, 0.0)), amount_x * 0.08)
+    roll = Quaternion(Vector((0.0, -1.0, 0.0)), amount_z * 0.06)
+    turn = Quaternion(Vector((0.0, 0.0, 1.0)), yaw)
+    world_delta = turn @ roll @ pitch
     local_delta = q_world.inverted() @ world_delta @ q_world
     head.rotation_quaternion = q_pose @ local_delta
     bpy.context.view_layer.update()
@@ -341,16 +342,16 @@ def pose_walking(t: float, dur: float) -> tuple[dict, dict]:
 
 
 def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
-    # Key times in seconds; pickup -> raise -> sip -> lower -> return.
+    # Key times in seconds; reach -> raise in front of chest -> sip -> lower -> return.
     k_rest = v(-0.13, -0.96, 0.05)
     k_fore_rest = v(-0.06, -0.96, 0.12)
-    # Reach toward a glass resting just off the right hip, then lift.
-    k_reach_arm = v(-0.34, -0.62, 0.30)
-    k_reach_fore = v(-0.15, -0.75, 0.25)
-    # Hand (glass) at mouth. Upper arm in, forearm up & in; wrist relaxed.
-    k_sip_arm = v(-0.30, 0.30, 0.52)
-    k_sip_fore = v(0.55, 0.78, 0.12)
-    k_sip_fore_tilt = v(0.50, 0.66, 0.22)
+    # Reach forward-right to pick up the glass without twisting behind the back.
+    k_reach_arm = v(-0.22, -0.78, 0.38)
+    k_reach_fore = v(-0.08, -0.35, 0.88)
+    # Elbow stays forward-down in front of chest; forearm angles up & inward toward mouth.
+    k_sip_arm = v(-0.24, -0.18, 0.88)
+    k_sip_fore = v(0.32, 0.85, 0.40)
+    k_sip_fore_tilt = v(0.28, 0.72, 0.56)
 
     if t < 1.0:  # reach
         u = t / 1.0
@@ -401,8 +402,7 @@ def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
         "hips_up": 0.0,
         "head_x": head,
         "head_z": 0.0,
-        # Real reach: solve arm+forearm so the hand reaches the mouth.
-        "right_arm_ik_mouth": 1.30 <= t <= 2.60,
+        "right_arm_ik_mouth": False,
         "finger_grip": 0.8 <= t <= 3.05,
     }
 
@@ -481,14 +481,21 @@ def pose_happy(t: float, dur: float) -> tuple[dict, dict]:
 
 
 def pose_thinking(t: float, dur: float) -> tuple[dict, dict]:
-    # Eye-break / looking far away: right hand shades brow while scanning the distance.
+    # Eye-break / looking far away: right hand shades brow in front of face while scanning left/right.
     scan = math.sin(2.0 * math.pi * t / dur)
     pose = idle_pose(t, dur, amp=0.2)
-    pose[R_ARM] = v(-0.46, 0.22, 0.52)
-    pose[R_FORE] = v(0.62, 0.58, 0.28)
+    pose[R_ARM] = v(-0.24, -0.08, 0.88)
+    pose[R_FORE] = v(0.28, 0.84, 0.44)
     pose[L_ARM] = list(ARMS_DOWN_LEFT)
     pose[L_FORE] = list(ARMS_DOWN_LEFT_FORE)
-    return pose, {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.0, "head_x": -0.18, "head_z": 0.38 * scan}
+    return pose, {
+        "hips_down": 0.0,
+        "hips_lateral": 0.0,
+        "hips_up": 0.0,
+        "head_x": -0.25,
+        "head_z": 0.0,
+        "head_yaw": 0.34 * scan,
+    }
 
 
 def pose_sitting(t: float, dur: float) -> tuple[dict, dict]:
@@ -589,8 +596,9 @@ def apply_pose(pose: dict, extras: dict) -> None:
 
     head_x = float(extras.get("head_x", 0.0))
     head_z = float(extras.get("head_z", 0.0))
-    if abs(head_x) > 1e-4 or abs(head_z) > 1e-4:
-        head_tilt(head_x, head_z)
+    head_yaw = float(extras.get("head_yaw", 0.0))
+    if abs(head_x) > 1e-4 or abs(head_z) > 1e-4 or abs(head_yaw) > 1e-4:
+        head_tilt(head_x, head_z, head_yaw)
 
 
 def insert_frame(frame: int) -> None:
