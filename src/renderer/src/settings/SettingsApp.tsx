@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AvatarPanel } from './panels/AvatarPanel'
 import { General } from './panels/General'
 import { Overview } from './panels/Overview'
@@ -48,6 +48,19 @@ function BrandMark() {
 export function SettingsApp() {
   const data = useDeskData()
   const [tab, setTab] = useState<Tab>('overview')
+  const themeSetting = data.settings?.theme ?? 'system'
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = (): void => {
+      const resolved = themeSetting === 'system' ? (mq.matches ? 'dark' : 'light') : themeSetting
+      document.documentElement.dataset.theme = resolved
+    }
+    apply()
+    if (themeSetting !== 'system') return
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [themeSetting])
 
   if (!data.settings) {
     return (
@@ -114,7 +127,7 @@ export function SettingsApp() {
       </aside>
 
       <main className="pm-scroll relative z-10 flex-1 overflow-y-auto">
-        <div className="w-full px-4 pb-10 pt-5 sm:px-7 sm:pt-7 lg:px-9">
+        <div className="mx-auto w-full max-w-5xl px-6 pb-12 pt-6 sm:px-10 sm:pt-8 lg:px-14">
           {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
           {tab === 'reminders' && <Reminders data={data} />}
           {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}

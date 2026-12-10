@@ -97,7 +97,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pausedUntil: null,
   modelSource: 'bundled',
   modelPath: null,
-  avatarChoice: 'girl'
+  avatarChoice: 'girl',
+  theme: 'system'
 }
 
 export const SIZE_PRESETS = {

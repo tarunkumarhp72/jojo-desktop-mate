@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AppSettings } from '@shared/types'
+import type { AppSettings, ThemeMode } from '@shared/types'
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TimeField, Toggle } from '../ui'
 import type { DeskData } from '../useDeskData'
@@ -17,8 +17,36 @@ export function General({
     <>
       <PanelHeader
         title="General"
-        description="Startup, quiet hours, sound and stored data. The app keeps running in the system tray."
+        description="Theme, startup, quiet hours, sound and stored data. The app keeps running in the system tray."
       />
+
+      <Card className="mb-4">
+        <Row title="Theme" hint="Follow your Windows appearance or choose White or Dark.">
+          <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
+            {(
+              [
+                { value: 'system', label: 'System' },
+                { value: 'light', label: 'White' },
+                { value: 'dark', label: 'Dark' }
+              ] as { value: ThemeMode; label: string }[]
+            ).map((opt) => {
+              const active = (settings.theme ?? 'system') === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => void data.updateSettings({ theme: opt.value })}
+                  className={`pm-focus rounded-md px-3 py-1 text-[11.5px] font-medium transition ${
+                    active ? 'bg-mint-400 text-carbon-950 shadow-sm' : 'text-sand-300 hover:text-sand-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+        </Row>
+      </Card>
 
       <Card>
         <Row title="Launch at Windows start" hint="Starts minimised to the tray when you sign in.">
