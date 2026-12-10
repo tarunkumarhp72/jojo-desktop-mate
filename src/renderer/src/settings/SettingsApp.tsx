@@ -75,7 +75,8 @@ export function SettingsApp() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 md:flex-row">
-      <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 py-2.5 md:w-[228px] md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:py-4">
+      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-8" />
+      <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 md:w-[228px] md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:pb-5 md:pt-9">
         <div className="flex items-center gap-2.5 px-1 md:px-2">
           <BrandMark />
           <div className="hidden sm:block">
@@ -84,7 +85,7 @@ export function SettingsApp() {
           </div>
         </div>
 
-        <nav className="flex flex-row gap-1 md:mt-6 md:flex-col md:space-y-0.5 md:gap-0">
+        <nav className="pm-window-no-drag flex flex-row gap-1 md:mt-6 md:flex-col md:space-y-0.5 md:gap-0">
           {NAV.map((item) => {
             const isActive = item.id === tab
             return (
@@ -127,7 +128,7 @@ export function SettingsApp() {
       </aside>
 
       <main className="pm-scroll relative z-10 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-5xl px-6 pb-12 pt-6 sm:px-10 sm:pt-8 lg:px-14">
+        <div className="mx-auto w-full max-w-5xl px-6 pb-12 pt-9 sm:px-10 sm:pt-10 lg:px-14">
           {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
           {tab === 'reminders' && <Reminders data={data} />}
           {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}

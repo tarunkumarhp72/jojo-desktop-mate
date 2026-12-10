@@ -1,4 +1,4 @@
-import { BrowserWindow, app, screen, shell } from 'electron'
+import { BrowserWindow, app, nativeTheme, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { SIZE_PRESETS } from '@shared/defaults'
@@ -164,8 +164,13 @@ export function createSettingsWindow(): BrowserWindow {
     height: 760,
     minWidth: 640,
     minHeight: 520,
-    backgroundColor: '#0a0f0d',
-    frame: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#09090b' : '#f5f5f7',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#00000000',
+      symbolColor: nativeTheme.shouldUseDarkColors ? '#a1a1aa' : '#52525b',
+      height: 36
+    },
     autoHideMenuBar: true,
     title: 'jojo-desktop-mate',
     icon: iconPath(),
