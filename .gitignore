@@ -40,3 +40,4 @@ __pycache__/
 
 .agents/
 *.tsbuildinfo
+skills-lock.json

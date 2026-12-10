@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AppSettings, EngineStatus, ModelInfo, Reminder, ReminderId, Stats } from '@shared/types'
+import type { AppSettings, EngineStatus, ModelInfo, NewReminderInput, Reminder, ReminderId, Stats } from '@shared/types'
 import { bridge } from '../lib/bridge'
 
 export interface DeskData {
@@ -11,7 +11,9 @@ export interface DeskData {
   dbPath: string
   version: string
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>
+  createReminder: (input: NewReminderInput) => Promise<void>
   updateReminder: (id: ReminderId, patch: Partial<Reminder>) => void
+  deleteReminder: (id: ReminderId) => Promise<void>
   resetReminders: () => Promise<void>
   pause: (minutes: number | null) => Promise<void>
   previewReminder: (id: ReminderId) => void
@@ -80,6 +82,10 @@ export function useDeskData(): DeskData {
     setSettings(next)
   }, [])
 
+  const createReminder = useCallback(async (input: NewReminderInput) => {
+    setReminders(await bridge.reminders.create(input))
+  }, [])
+
   const updateReminder = useCallback((id: ReminderId, patch: Partial<Reminder>) => {
     // Paint immediately, then persist on a short debounce so dragging a slider
     // does not hammer SQLite.
@@ -94,6 +100,10 @@ export function useDeskData(): DeskData {
       setReminders(next)
     }, 220)
     pending.current.set(id, timer)
+  }, [])
+
+  const deleteReminder = useCallback(async (id: ReminderId) => {
+    setReminders(await bridge.reminders.remove(id))
   }, [])
 
   const resetReminders = useCallback(async () => {
@@ -142,7 +152,9 @@ export function useDeskData(): DeskData {
     dbPath,
     version,
     updateSettings,
+    createReminder,
     updateReminder,
+    deleteReminder,
     resetReminders,
     pause,
     previewReminder,

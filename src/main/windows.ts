@@ -141,8 +141,8 @@ export function createSettingsWindow(): BrowserWindow {
     ...baseWindowOptions(),
     width: 1080,
     height: 760,
-    minWidth: 900,
-    minHeight: 640,
+    minWidth: 640,
+    minHeight: 520,
     backgroundColor: '#0a0f0d',
     frame: true,
     autoHideMenuBar: true,
@@ -296,7 +296,7 @@ export async function leaveAvatarAtEdge(sendMotion: (payload: AvatarMotionPayloa
   const geometry = edgeGeometry(win)
   const bounds = win.getBounds()
   const atLeft = bounds.x + bounds.width / 2 < (reminderDisplay(win).workArea.x + reminderDisplay(win).workArea.width / 2)
-  const direction: AvatarWalkDirection = atLeft ? 'right' : 'left'
+  const direction: AvatarWalkDirection = atLeft ? 'left' : 'right'
   const exitX = atLeft ? geometry.startLeftX : geometry.startRightX
 
   sendMotion({ phase: 'exit', direction })

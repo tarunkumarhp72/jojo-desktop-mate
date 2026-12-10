@@ -14,15 +14,15 @@ export function PanelHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className="mb-7 flex items-start justify-between gap-6">
+    <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-mint-400/80">{eyebrow}</p>
-        <h1 className="mt-2 font-display text-[26px] font-semibold leading-tight tracking-[-0.01em] text-sand-100">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-mint-400/80">{eyebrow}</p>
+        <h1 className="mt-1.5 font-display text-[22px] font-semibold leading-tight tracking-[-0.01em] text-sand-100 sm:text-[25px]">
           {title}
         </h1>
-        <p className="mt-1.5 max-w-[52ch] text-[13px] leading-relaxed text-sand-500">{description}</p>
+        <p className="mt-1.5 max-w-[56ch] text-[12.5px] leading-relaxed text-sand-500">{description}</p>
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2 pt-1">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 items-center gap-2 pt-0.5">{actions}</div> : null}
     </header>
   )
 }
@@ -51,7 +51,7 @@ export function Row({
   className?: string
 }) {
   return (
-    <div className={`flex items-center justify-between gap-6 px-4 py-3.5 ${className}`}>
+    <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:flex-nowrap sm:gap-6 ${className}`}>
       <div className="min-w-0">
         <p className="text-[13px] font-medium text-sand-100">{title}</p>
         {hint ? <p className="mt-0.5 text-[11.5px] leading-snug text-sand-500">{hint}</p> : null}
@@ -79,10 +79,10 @@ export function Button({
   className?: string
 }) {
   const base =
-    'pm-focus inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-40'
+    'pm-focus inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition disabled:cursor-not-allowed disabled:opacity-40'
   const sizes = size === 'sm' ? 'px-2.5 py-1.5 text-[11.5px]' : 'px-3.5 py-2 text-[12.5px]'
   const variants = {
-    solid: 'bg-mint-400 text-carbon-950 hover:bg-mint-300 active:scale-[0.99] shadow-[0_6px_20px_-10px_rgba(69,211,164,0.9)]',
+    solid: 'bg-mint-400 text-carbon-950 hover:bg-mint-300 active:scale-[0.99]',
     ghost: 'text-sand-200 ring-1 ring-inset ring-white/10 hover:bg-white/5 hover:text-sand-100',
     danger: 'text-red-200/90 ring-1 ring-inset ring-red-400/20 hover:bg-red-500/10'
   }
@@ -114,8 +114,8 @@ export function Toggle({
       }`}
     >
       <span
-        className={`absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-sm transition-all duration-200 ${
-          checked ? 'left-[19px]' : 'left-[3px]'
+        className={`absolute top-[3px] h-4 w-4 rounded-full shadow-sm transition-all duration-200 ${
+          checked ? 'left-[19px] bg-carbon-950' : 'left-[3px] bg-sand-200'
         }`}
       />
     </button>
@@ -143,7 +143,7 @@ export function Slider({
       step={step}
       value={value}
       onChange={(event) => onChange(Number(event.target.value))}
-      className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-mint-400 outline-none [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-mint-400 [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(69,211,164,0.18)]"
+      className="h-1.5 w-full cursor-pointer appearance-none rounded-md bg-white/10 accent-mint-400 outline-none [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-mint-400"
     />
   )
 }
@@ -248,27 +248,35 @@ export function StatTile({
   value,
   unit,
   hint,
-  accent = '#45d3a4'
+  accent = '#f4f4f5',
+  icon = 'check'
 }: {
   label: string
   value: number | string
   unit?: string
   hint?: string
   accent?: string
+  icon?: IconName
 }) {
   return (
-    <div className="pm-card relative overflow-hidden px-4 py-4">
-      <span
-        className="absolute right-0 top-0 h-16 w-16 rounded-full opacity-[0.14] blur-2xl"
-        style={{ background: accent }}
-      />
-      <p className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-sand-500">{label}</p>
-      <p className="mt-2 font-display text-[26px] font-semibold leading-none text-sand-100">
-        {value}
-        {unit ? <span className="ml-1 text-[12px] font-medium text-sand-500">{unit}</span> : null}
-      </p>
-      {hint ? <p className="mt-1.5 text-[11px] leading-snug text-sand-500">{hint}</p> : null}
-    </div>
+    <article className="pm-card flex min-w-0 flex-col justify-between gap-3.5 px-4 py-3.5">
+      <div className="flex items-center gap-2.5">
+        <span
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-carbon-950"
+          style={{ backgroundColor: accent }}
+        >
+          <Icon name={icon} className="h-3.5 w-3.5" />
+        </span>
+        <p className="truncate text-[12.5px] font-medium tracking-tight text-sand-200">{label}</p>
+      </div>
+      <div>
+        <p className="font-display text-[24px] font-semibold leading-none tabular-nums text-sand-100">
+          {value}
+          {unit ? <span className="ml-1.5 text-[12px] font-normal text-sand-500">{unit}</span> : null}
+        </p>
+        {hint ? <p className="mt-1.5 text-[11px] leading-snug text-sand-500">{hint}</p> : null}
+      </div>
+    </article>
   )
 }
 

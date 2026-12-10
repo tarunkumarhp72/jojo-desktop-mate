@@ -8,16 +8,22 @@ import { useAvatarEngine } from './useAvatarEngine'
 export function AvatarApp() {
   const { settings, state, bubble, walkingDirection, canCountDown, primary, defer, dismiss } = useAvatarEngine()
   const [clickThroughHint, setClickThroughHint] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const previousClickThrough = useRef<boolean | null>(null)
 
   /* ------------------------------------------------------------- dragging */
   useEffect(() => {
     const end = (): void => bridge.window.dragEnd()
+    const clearHover = (): void => setHovered(false)
     window.addEventListener('pointerup', end)
     window.addEventListener('blur', end)
+    window.addEventListener('blur', clearHover)
+    document.addEventListener('mouseleave', clearHover)
     return () => {
       window.removeEventListener('pointerup', end)
       window.removeEventListener('blur', end)
+      window.removeEventListener('blur', clearHover)
+      document.removeEventListener('mouseleave', clearHover)
     }
   }, [])
 
@@ -88,7 +94,7 @@ export function AvatarApp() {
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden" data-avatar-state={state}>
+    <div className="group relative h-full w-full overflow-hidden" data-avatar-state={state}>
       {/* Keep the 3D canvas bounds fixed so showing/hiding the speech bubble never shifts the avatar vertically. */}
       <div className="absolute inset-x-0 bottom-0 top-[150px]">
         <AvatarStage
@@ -104,7 +110,9 @@ export function AvatarApp() {
       <div
         data-interactive="true"
         onPointerDown={startDrag}
-        className="absolute inset-x-[8%] bottom-0 top-[20%] z-10 cursor-grab active:cursor-grabbing"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        className="absolute inset-x-[18%] bottom-0 top-[30%] z-10 cursor-grab active:cursor-grabbing"
         title="Drag to move"
       />
 
@@ -119,7 +127,13 @@ export function AvatarApp() {
         />
       )}
 
-      <Toolbar settings={settings} onTogglePin={togglePin} onToggleClickThrough={toggleClickThrough} />
+      <Toolbar
+        settings={settings}
+        visible={hovered}
+        onHoverChange={setHovered}
+        onTogglePin={togglePin}
+        onToggleClickThrough={toggleClickThrough}
+      />
 
       {clickThroughHint && (
         <div className="animate-fade-up absolute left-1/2 top-2 z-40 -translate-x-1/2 rounded-full bg-amber-400/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-carbon-950 shadow-lg">

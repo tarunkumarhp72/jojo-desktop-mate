@@ -5,7 +5,9 @@ export const IPC = {
   settingsChanged: 'settings:changed',
 
   remindersList: 'reminders:list',
+  remindersCreate: 'reminders:create',
   remindersUpdate: 'reminders:update',
+  remindersDelete: 'reminders:delete',
   remindersReset: 'reminders:reset',
   remindersFireNow: 'reminders:fire-now',
   remindersAck: 'reminders:ack',

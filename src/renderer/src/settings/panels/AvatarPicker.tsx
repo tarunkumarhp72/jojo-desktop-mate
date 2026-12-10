@@ -16,7 +16,7 @@ export function AvatarPicker({
 
   return (
     <section
-      className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5"
+      className="pm-card p-5"
       aria-labelledby="avatar-picker-title"
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -33,11 +33,11 @@ export function AvatarPicker({
         </div>
         <div className="flex items-center gap-2">
           {bundledSelected && activeAvatar && (
-            <span className="rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold text-mint-300">
+            <span className="rounded-md border border-mint-400/25 bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold text-mint-300">
               Active: {activeAvatar.label}
             </span>
           )}
-          <span className="rounded-full bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-sand-400">
+          <span className="rounded-md bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-sand-400">
             {bundledSelected ? '1 selected' : 'Custom / Demo'}
           </span>
         </div>
@@ -53,20 +53,20 @@ export function AvatarPicker({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(option.id)}
-              className={`pm-focus group relative flex flex-col overflow-hidden rounded-xl border p-3 text-left transition ${
+              className={`pm-focus group relative flex flex-col overflow-hidden rounded-lg border p-3 text-left transition ${
                 selected
-                  ? 'border-mint-400/60 bg-mint-400/[0.08] shadow-[0_12px_32px_-22px_rgba(69,211,164,0.95)]'
-                  : 'border-white/[0.07] bg-black/15 hover:border-white/20 hover:bg-white/[0.04]'
+                  ? 'border-mint-400/70 bg-mint-400/[0.07]'
+                  : 'border-white/[0.07] bg-black/20 hover:border-white/20 hover:bg-white/[0.04]'
               }`}
             >
-              <div className="relative h-48 w-full overflow-hidden rounded-lg bg-[radial-gradient(circle_at_50%_20%,rgba(127,233,195,0.12),transparent_62%)]">
+              <div className="relative h-48 w-full overflow-hidden rounded-md bg-carbon-950/60">
                 <AvatarStage state="idle" modelSource="bundled" avatarChoice={option.id} subtleMotion={false} />
-                <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-sand-300 backdrop-blur">
+                <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/55 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-sand-300">
                   {option.tag}
                 </span>
                 {selected && (
                   <span
-                    className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-mint-400 text-carbon-950 shadow-lg"
+                    className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md bg-mint-400 text-carbon-950"
                     aria-hidden="true"
                   >
                     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2">

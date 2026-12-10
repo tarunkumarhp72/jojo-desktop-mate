@@ -392,9 +392,9 @@ def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
     pose = idle_pose(t, dur, amp=0.25)
     pose[R_ARM] = arm
     pose[R_FORE] = fore
-    # Support hand rests on hip lightly instead of hanging loose.
-    pose[L_ARM] = v(0.17, -0.90, 0.10)
-    pose[L_FORE] = v(0.30, -0.55, 0.35)
+    # Keep left arm relaxed cleanly at the side so it never clips wider jackets.
+    pose[L_ARM] = list(ARMS_DOWN_LEFT)
+    pose[L_FORE] = list(ARMS_DOWN_LEFT_FORE)
     return pose, {
         "hips_down": 0.0,
         "hips_lateral": 0.0,
@@ -439,19 +439,21 @@ def pose_stretching(t: float, dur: float) -> tuple[dict, dict]:
 
 def pose_standing(t: float, dur: float) -> tuple[dict, dict]:
     phase = 2.0 * math.pi * t / dur
-    hump = math.sin(math.pi * t / dur) ** 2
-    pose = idle_pose(t, dur, amp=0.5)
-    pose[R_ARM] = v(-0.15, -0.93, 0.07 + 0.03 * math.sin(phase))
-    pose[L_ARM] = v(0.15, -0.93, 0.07 - 0.03 * math.sin(phase))
-    pose[R_FORE] = v(-0.08, -0.92, 0.16)
-    pose[L_FORE] = v(0.08, -0.92, 0.16)
+    rise = smooth(min(1.0, t / (dur * 0.45)))
+    lower = smooth(max(0.0, (t - dur * 0.72) / (dur * 0.28)))
+    up = rise * (1.0 - lower)
+    pose = idle_pose(t, dur, amp=0.4)
+    pose[R_ARM] = blend(ARMS_DOWN_RIGHT, v(-0.48, -0.45, 0.28), up)
+    pose[L_ARM] = blend(ARMS_DOWN_LEFT, v(0.48, -0.45, 0.28), up)
+    pose[R_FORE] = blend(ARMS_DOWN_RIGHT_FORE, v(-0.22, -0.15, 0.48), up)
+    pose[L_FORE] = blend(ARMS_DOWN_LEFT_FORE, v(0.22, -0.15, 0.48), up)
 
-    # Small plié + weight shift; ready to stand tall.
-    pose[R_LEG] = v(-0.09, -0.95, 0.05 * hump)
-    pose[R_SHIN] = v(-0.08, -0.95, 0.18 * hump)
-    pose[L_LEG] = v(0.09, -0.95, 0.05 * hump)
-    pose[L_SHIN] = v(0.08, -0.95, 0.18 * hump)
-    return pose, {"hips_down": 0.07 * hump, "hips_lateral": 0.015 * math.sin(phase * 0.5), "hips_up": 0.0}
+    crouch = (1.0 - rise) * 0.5 + lower * 0.5
+    pose[R_LEG] = v(-0.09, -0.94, 0.12 * crouch)
+    pose[R_SHIN] = v(-0.08, -0.94, 0.24 * crouch)
+    pose[L_LEG] = v(0.09, -0.94, 0.12 * crouch)
+    pose[L_SHIN] = v(0.08, -0.94, 0.24 * crouch)
+    return pose, {"hips_down": 0.10 * crouch, "hips_lateral": 0.015 * math.sin(phase * 0.5), "hips_up": 0.02 * up}
 
 
 def pose_talking(t: float, dur: float) -> tuple[dict, dict]:
@@ -479,13 +481,14 @@ def pose_happy(t: float, dur: float) -> tuple[dict, dict]:
 
 
 def pose_thinking(t: float, dur: float) -> tuple[dict, dict]:
-    tilt = math.sin(t * 0.8) * 0.05
-    pose = idle_pose(t, dur, amp=0.25)
-    pose[R_ARM] = v(-0.17, -0.55, 0.42)
-    pose[R_FORE] = v(0.45, 0.80, 0.30)
-    pose[L_ARM] = v(0.22, -0.85, 0.28)
-    pose[L_FORE] = v(-0.85, 0.10, 0.45)
-    return pose, {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.0, "head_x": -0.3 + tilt * 0.3, "head_z": -0.25 + tilt}
+    # Eye-break / looking far away: right hand shades brow while scanning the distance.
+    scan = math.sin(2.0 * math.pi * t / dur)
+    pose = idle_pose(t, dur, amp=0.2)
+    pose[R_ARM] = v(-0.46, 0.22, 0.52)
+    pose[R_FORE] = v(0.62, 0.58, 0.28)
+    pose[L_ARM] = list(ARMS_DOWN_LEFT)
+    pose[L_FORE] = list(ARMS_DOWN_LEFT_FORE)
+    return pose, {"hips_down": 0.0, "hips_lateral": 0.0, "hips_up": 0.0, "head_x": -0.18, "head_z": 0.38 * scan}
 
 
 def pose_sitting(t: float, dur: float) -> tuple[dict, dict]:

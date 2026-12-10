@@ -105,8 +105,30 @@ export function createDemoBridge(): PixelmateApi {
     },
     reminders: {
       list: async () => reminders.map((r) => ({ ...r })),
+      create: async (input) => {
+        reminders = [
+          ...reminders,
+          {
+            id: `custom-${Date.now()}`,
+            label: input.label.trim() || 'Custom break',
+            blurb: input.blurb.trim() || 'Time for a quick break.',
+            message: input.message.trim() || input.blurb.trim() || 'Time for a quick break.',
+            intervalMinutes: input.intervalMinutes,
+            durationSeconds: input.durationSeconds,
+            enabled: true,
+            animation: input.animation,
+            accent: input.accent || '#a1a1aa',
+            glyph: '•'
+          }
+        ]
+        return reminders.map((r) => ({ ...r }))
+      },
       update: async (id, patch) => {
         reminders = reminders.map((r) => (r.id === id ? { ...r, ...patch, id } : r))
+        return reminders.map((r) => ({ ...r }))
+      },
+      remove: async (id) => {
+        reminders = reminders.filter((r) => r.id !== id)
         return reminders.map((r) => ({ ...r }))
       },
       reset: async () => {
