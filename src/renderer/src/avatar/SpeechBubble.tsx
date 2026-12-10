@@ -69,7 +69,7 @@ export function SpeechBubble({ bubble, name, canCountDown, onPrimary, onDefer, o
             <div
               className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full"
               style={{
-                background: `conic-gradient(#45d3a4 ${(progress ?? 0) * 360}deg, rgba(255,255,255,0.08) 0deg)`
+                background: `conic-gradient(#f4f4f5 ${(progress ?? 0) * 360}deg, rgba(255,255,255,0.08) 0deg)`
               }}
             >
               <span className="grid h-7 w-7 place-items-center rounded-full bg-carbon-900 text-[11px] font-semibold text-mint-200 tabular-nums">

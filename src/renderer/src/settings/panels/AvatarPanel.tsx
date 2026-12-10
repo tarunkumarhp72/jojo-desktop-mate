@@ -165,7 +165,7 @@ export function AvatarPanel({
               Drop in any humanoid GLB and jojo-desktop-mate will retarget it to the built-in animation set.
             </p>
           </div>
-          <span className="rounded-full bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-mint-300">
+          <span className="rounded-md bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-mint-300">
             {model?.source ?? 'procedural'}
           </span>
         </div>

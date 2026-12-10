@@ -6,6 +6,7 @@ import type {
   Corner,
   EngineStatus,
   ModelInfo,
+  NewReminderInput,
   PixelmateApi,
   Reminder,
   ReminderAction,
@@ -42,8 +43,10 @@ const api: PixelmateApi = {
   },
   reminders: {
     list: () => ipcRenderer.invoke(IPC.remindersList),
+    create: (input: NewReminderInput) => ipcRenderer.invoke(IPC.remindersCreate, input),
     update: (id: ReminderId, patch: Partial<Reminder>) =>
       ipcRenderer.invoke(IPC.remindersUpdate, id, patch),
+    remove: (id: ReminderId) => ipcRenderer.invoke(IPC.remindersDelete, id),
     reset: () => ipcRenderer.invoke(IPC.remindersReset),
     fireNow: (id: ReminderId) => ipcRenderer.invoke(IPC.remindersFireNow, id),
     acknowledge: (action: ReminderAction) => ipcRenderer.invoke(IPC.remindersAck, action),

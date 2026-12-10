@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { AvatarState, AppSettings } from '@shared/types'
 import { getAvatarDefinition } from '@shared/avatars'
@@ -40,6 +41,7 @@ function useGltf(
 
     const run = async (): Promise<void> => {
       const loader = new GLTFLoader()
+      loader.setMeshoptDecoder(MeshoptDecoder)
       let buffer: ArrayBuffer
 
       if (source === 'file') {

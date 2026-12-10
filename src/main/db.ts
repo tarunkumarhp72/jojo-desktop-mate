@@ -144,7 +144,48 @@ export function listReminders(): Reminder[] {
   const order = DEFAULT_REMINDERS.map((r) => r.id)
   return rows
     .map(toReminder)
-    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+    .sort((a, b) => {
+      const ai = order.indexOf(a.id)
+      const bi = order.indexOf(b.id)
+      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi)
+    })
+}
+
+export function createReminder(input: import('@shared/types').NewReminderInput): Reminder[] {
+  const id = `custom-${Date.now()}`
+  const label = input.label.trim() || 'Custom break'
+  const blurb = input.blurb.trim() || 'Time for a quick break.'
+  const message = input.message.trim() || blurb
+  const intervalMinutes = clampInterval(input.intervalMinutes)
+  const durationSeconds = Math.min(3600, Math.max(5, Math.round(input.durationSeconds)))
+
+  database()
+    .prepare(
+      `INSERT INTO reminders
+         (id, label, blurb, message, interval_minutes, duration_seconds, enabled, animation, accent, glyph)
+       VALUES (@id, @label, @blurb, @message, @intervalMinutes, @durationSeconds, 1, @animation, @accent, @glyph)`
+    )
+    .run({
+      id,
+      label,
+      blurb,
+      message,
+      intervalMinutes,
+      durationSeconds,
+      animation: input.animation,
+      accent: input.accent || '#a1a1aa',
+      glyph: '•'
+    })
+
+  return listReminders()
+}
+
+export function deleteReminder(id: ReminderId): Reminder[] {
+  const builtIn = DEFAULT_REMINDERS.some((r) => r.id === id)
+  if (!builtIn) {
+    database().prepare('DELETE FROM reminders WHERE id = ?').run(id)
+  }
+  return listReminders()
 }
 
 export function updateReminder(id: ReminderId, patch: Partial<Reminder>): Reminder[] {
