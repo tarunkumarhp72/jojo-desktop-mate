@@ -96,7 +96,7 @@ export function AvatarApp() {
   return (
     <div className="group relative h-full w-full overflow-hidden" data-avatar-state={state}>
       {/* Keep the 3D canvas bounds fixed so showing/hiding the speech bubble never shifts the avatar vertically. */}
-      <div className="absolute inset-x-0 bottom-0 top-[150px]">
+      <div className="absolute inset-x-0 bottom-0 top-[28%]">
         <AvatarStage
           state={state}
           modelSource={settings.modelSource}
