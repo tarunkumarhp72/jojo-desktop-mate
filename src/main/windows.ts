@@ -73,6 +73,15 @@ function clampToDisplays(x: number, y: number, size: { width: number; height: nu
   }
 }
 
+function applyAlwaysOnTop(win: BrowserWindow, enabled: boolean): void {
+  if (enabled) {
+    win.setAlwaysOnTop(true, 'screen-saver')
+    win.moveTop()
+  } else {
+    win.setAlwaysOnTop(false)
+  }
+}
+
 export function createAvatarWindow(): BrowserWindow {
   if (getAvatarWindow()) return avatarWindow as BrowserWindow
 
@@ -104,9 +113,21 @@ export function createAvatarWindow(): BrowserWindow {
     type: process.platform === 'win32' ? 'toolbar' : undefined
   })
 
-  avatarWindow.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver')
+  applyAlwaysOnTop(avatarWindow, settings.alwaysOnTop)
   avatarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   if (process.platform === 'darwin') avatarWindow.setWindowButtonVisibility(false)
+
+  avatarWindow.on('show', () => {
+    if (avatarWindow && getSettings().alwaysOnTop) {
+      applyAlwaysOnTop(avatarWindow, true)
+    }
+  })
+
+  avatarWindow.on('blur', () => {
+    if (avatarWindow && avatarWindow.isVisible() && getSettings().alwaysOnTop) {
+      avatarWindow.setAlwaysOnTop(true, 'screen-saver')
+    }
+  })
 
   // jojo-desktop-mate is a temporary reminder companion: stay hidden until a reminder
   // (or an explicit user preview / tray action) asks it to appear.
@@ -184,12 +205,13 @@ export function setIgnoreMouse(ignore: boolean): void {
 export function setAlwaysOnTop(value: boolean): void {
   const win = getAvatarWindow()
   if (!win) return
-  win.setAlwaysOnTop(value, 'screen-saver')
+  applyAlwaysOnTop(win, value)
 }
 
 export function showAvatar(): void {
   const win = getAvatarWindow() ?? createAvatarWindow()
   win.showInactive()
+  applyAlwaysOnTop(win, getSettings().alwaysOnTop)
   if (getSettings().clickThrough) setIgnoreMouse(true)
 }
 
@@ -280,6 +302,7 @@ export async function showReminderAtEdge(
 
   win.setPosition(startX, geometry.bottomY)
   win.showInactive()
+  applyAlwaysOnTop(win, getSettings().alwaysOnTop)
   if (getSettings().clickThrough) setIgnoreMouse(true)
   sendMotion({ phase: 'enter', direction })
   await slideWindowX(win, endX, 4200, run)
