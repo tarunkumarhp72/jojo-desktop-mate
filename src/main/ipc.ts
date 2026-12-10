@@ -30,6 +30,7 @@ import {
   createSettingsWindow,
   endPointerSession,
   getAvatarWindow,
+  getSettingsWindow,
   hideAvatar,
   leaveAvatarAtEdge,
   moveToCorner,
@@ -67,7 +68,17 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
   if ('clickThrough' in patch) setIgnoreMouse(next.clickThrough)
   if ('launchAtLogin' in patch) applyLaunchAtLogin(next.launchAtLogin)
   if ('sizePreset' in patch) applySizePreset(next.sizePreset)
-  if ('theme' in patch) nativeTheme.themeSource = next.theme
+  if ('theme' in patch) {
+    nativeTheme.themeSource = next.theme
+    const sw = getSettingsWindow()
+    if (sw && !sw.isDestroyed() && process.platform === 'win32') {
+      sw.setTitleBarOverlay({
+        color: '#00000000',
+        symbolColor: nativeTheme.shouldUseDarkColors ? '#a1a1aa' : '#52525b',
+        height: 36
+      })
+    }
+  }
   broadcast(IPC.settingsChanged, next)
 }
 
