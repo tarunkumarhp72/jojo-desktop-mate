@@ -143,7 +143,11 @@ function GltfCharacter({
   const group = useRef<THREE.Group>(null)
   const mixer = useRef<THREE.AnimationMixer | null>(null)
   const seat = useRef<THREE.Vector3 | null>(null)
+  /** Where the bottle stands on the side table (group space), for pick-up drinking clips. */
+  const bottleSpot = useRef<THREE.Vector3 | null>(null)
+  const sideTable = useRef<THREE.Group>(null)
   const chair = useRef<THREE.Group>(null)
+  const palmLocal = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, 1))
   const actions = useRef<Partial<Record<AvatarState, THREE.AnimationAction>>>({})
   // Looping clip that takes over once the one-shot stand-up clip finishes.
   const marching = useRef<THREE.AnimationAction | null>(null)
@@ -163,6 +167,14 @@ function GltfCharacter({
     if (!prepared || !asset) return
     const instance = new THREE.AnimationMixer(prepared)
     mixer.current = instance
+
+    // Capture palm normal in RightHand rest/bind space for mitten rigs (no Pinky/Middle bones).
+    const bindRig = findRig(prepared)
+    if (bindRig) {
+      prepared.updateMatrixWorld(true)
+      const qBind = bindRig.rightHand.getWorldQuaternion(new THREE.Quaternion())
+      palmLocal.current.set(0, -1, 0).applyQuaternion(qBind.invert()).normalize()
+    }
 
     const byState: Partial<Record<AvatarState, THREE.AnimationAction>> = {}
     for (const [key, hints] of Object.entries(CLIP_HINTS) as [AvatarState, string[]][]) {
@@ -226,6 +238,23 @@ function GltfCharacter({
         const p = hips.getWorldPosition(new THREE.Vector3())
         seat.current = new THREE.Vector3(p.x, Math.max(0.2, p.y - 0.1), p.z)
         sit.stop()
+        fallback.reset().play()
+        instance.update(0)
+      }
+
+      // Pick-up clips grab the bottle off a side table: find where it stands from
+      // the fist pose while the fingers are closed round it.
+      bottleSpot.current = null
+      const drink = byState.drinking
+      const fist = findRig(prepared)
+      if (drink && isPickup(drink) && fist && (fist.rightMiddle1 || fist.rightIndex1) && glass.current?.parent) {
+        fallback.stop()
+        drink.reset().play()
+        drink.time = DRINK_ATTACH
+        instance.update(0)
+        const { center, axis } = fistBottle(fist, palmLocal.current)
+        bottleSpot.current = glass.current.parent.worldToLocal(center.addScaledVector(axis, BOTTLE_FIST_OFFSET))
+        drink.stop()
         fallback.reset().play()
         instance.update(0)
       }
@@ -305,19 +334,47 @@ function GltfCharacter({
     const result = applyOverlay(rig, prepared, o.state, o.time, o.weight)
     if (group.current) group.current.position.y = result.bounce
 
+    const drinkAction = actions.current.drinking
+    const spot = state === 'drinking' && drinkAction && isPickup(drinkAction) ? bottleSpot.current : null
+    if (sideTable.current) {
+      const show = !!spot
+      sideTable.current.visible = show || sideTable.current.scale.y > 0.02
+      const k = 1 - Math.exp(-dt * 8)
+      sideTable.current.scale.setScalar(Math.max(0.001, sideTable.current.scale.y + ((show ? 1 : 0) - sideTable.current.scale.y) * k))
+      if (bottleSpot.current) {
+        // Origin of the table is the top surface, which the bottle's base rests on.
+        sideTable.current.position.copy(bottleSpot.current).y -= BOTTLE_BASE
+        const leg = sideTable.current.getObjectByName('table-leg')
+        if (leg) {
+          leg.scale.y = Math.max(0.05, sideTable.current.position.y - 0.02)
+          leg.position.y = -leg.scale.y / 2
+        }
+      }
+    }
+
     if (glass.current) {
-      // The drinking clip holds the bottle from start to end.
-      const showGlass = (state === 'drinking' && !!actions.current.drinking) || result.bottle
+      const showGlass = (state === 'drinking' && !!drinkAction) || result.bottle
       glass.current.visible = showGlass
-      if (showGlass) {
+      const t = drinkAction ? drinkAction.time % drinkAction.getClip().duration : 0
+      if (showGlass && spot && (t < DRINK_ATTACH || t >= DRINK_RELEASE)) {
+        // Fingers are open: the bottle stands upright on the table.
+        glass.current.position.copy(spot)
+        glass.current.quaternion.identity()
+      } else if (showGlass && spot) {
+        // Fingers are closed: the bottle rides in the fist, axis along the knuckle line.
+        const parent = glass.current.parent!
+        const { center, axis } = fistBottle(rig, palmLocal.current)
+        center.addScaledVector(axis, BOTTLE_FIST_OFFSET)
+        glass.current.position.copy(parent.worldToLocal(center))
+        const worldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
+        glass.current.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(worldQuat))
+      } else if (showGlass) {
         const parent = glass.current.parent!
         const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion())
         const handPos = rig.rightHand.getWorldPosition(new THREE.Vector3())
         let center: THREE.Vector3
         let axis: THREE.Vector3
         if (rig.rightIndex1 && rig.rightPinky1 && rig.rightMiddle1) {
-          // A fist holds a bottle across the palm: its axis runs along the knuckles,
-          // cap on the thumb/index side, centred between wrist and knuckles.
           const index = rig.rightIndex1.getWorldPosition(new THREE.Vector3())
           const pinky = rig.rightPinky1.getWorldPosition(new THREE.Vector3())
           const middle = rig.rightMiddle1.getWorldPosition(new THREE.Vector3())
@@ -328,8 +385,6 @@ function GltfCharacter({
           axis = new THREE.Vector3(0, 0, 1).applyQuaternion(handWorldQuat)
           center = handPos.clone().add(new THREE.Vector3(0.022, 0.062, 0.006).applyQuaternion(handWorldQuat))
         }
-        // Keep the bottle upright in the raised fist (vertical like a cheers/hydration toast).
-        axis.lerp(new THREE.Vector3(0, 1, 0), 0.92).normalize()
         center.addScaledVector(axis, 0.02)
         glass.current.position.copy(parent.worldToLocal(center))
         const bottleWorldQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
@@ -346,6 +401,7 @@ function GltfCharacter({
     <group ref={group} position={[0, 0, 0]}>
       <primitive object={prepared} />
       <WaterGlass ref={glass} />
+      <SideTable ref={sideTable} />
       <Chair ref={chair} />
     </group>
   )
@@ -382,6 +438,60 @@ const Chair = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
         <meshStandardMaterial color="#9aa5ad" metalness={0.8} roughness={0.3} />
       </mesh>
     ))}
+  </group>
+)
+
+/** Pick-up drinking clips (Blender `drinking_pickup`): the fingers close round the bottle
+ * at DRINK_ATTACH and open again at DRINK_RELEASE; keep in step with build_animations.py. */
+const DRINK_ATTACH = 1.45
+const DRINK_RELEASE = 5.45
+/** WaterGlass geometry: origin sits 0.02 m past the fist centre, base 0.075 m below the origin. */
+const BOTTLE_FIST_OFFSET = 0.02
+const BOTTLE_BASE = 0.075
+
+function isPickup(action: THREE.AnimationAction): boolean {
+  return action.getClip().name.toLowerCase().includes('pickup')
+}
+
+/**
+ * A hand closed round a bottle: the axis runs along the knuckle line (cap on the thumb side)
+ * and the bottle rests against the palm, so its centre sits off the palm bones by palm
+ * thickness plus bottle radius. Works for both 5-finger and mitten (Index-only) rigs.
+ */
+function fistBottle(
+  rig: NonNullable<ReturnType<typeof findRig>>,
+  palmLocal: THREE.Vector3
+): { center: THREE.Vector3; axis: THREE.Vector3 } {
+  const hand = rig.rightHand.getWorldPosition(new THREE.Vector3())
+  const knuckle = (rig.rightMiddle1 ?? rig.rightIndex1)!.getWorldPosition(new THREE.Vector3())
+  const along = knuckle.clone().sub(hand)
+  let axis: THREE.Vector3
+  let palm: THREE.Vector3
+  if (rig.rightIndex1 && rig.rightPinky1) {
+    const index = rig.rightIndex1.getWorldPosition(new THREE.Vector3())
+    const pinky = rig.rightPinky1.getWorldPosition(new THREE.Vector3())
+    axis = index.sub(pinky).normalize()
+    palm = axis.clone().cross(along).normalize()
+  } else {
+    const handQuat = rig.rightHand.getWorldQuaternion(new THREE.Quaternion())
+    palm = palmLocal.clone().applyQuaternion(handQuat).normalize()
+    axis = along.clone().cross(palm).normalize()
+  }
+  const center = hand.addScaledVector(along, 0.7).addScaledVector(palm, 0.42 * along.length())
+  return { center, axis }
+}
+
+/** Small pedestal table the bottle waits on; its origin is the top surface. */
+const SideTable = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
+  <group ref={ref} visible={false} scale={0.001}>
+    <mesh position={[0, -0.012, 0]}>
+      <cylinderGeometry args={[0.13, 0.13, 0.024, 32]} />
+      <meshStandardMaterial color="#2a3238" roughness={0.6} />
+    </mesh>
+    <mesh name="table-leg">
+      <cylinderGeometry args={[0.018, 0.018, 1, 12]} />
+      <meshStandardMaterial color="#9aa5ad" metalness={0.8} roughness={0.3} />
+    </mesh>
   </group>
 )
 

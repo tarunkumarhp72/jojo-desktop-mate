@@ -24,7 +24,7 @@ const CLIPS = [
   { file: 'Running.glb', name: 'Running', inPlace: true, sourceAnimation: 'Running' },
   // Blender-authored additions; `blender -b -P scripts/blender/build_all_avatars.py -- boy-casual`
   // emits BlenderExtras (mocap-retargeted drink/stretch/stand/posture/eye break).
-  { file: 'BlenderExtras.glb', name: 'Drinking', sourceAnimation: 'drinking' },
+  { file: 'BlenderExtras.glb', name: 'Drinking Pickup', sourceAnimation: 'drinking_pickup' },
   { file: 'BlenderExtras.glb', name: 'Stretching', sourceAnimation: 'stretching' },
   { file: 'BlenderExtras.glb', name: 'Standing', sourceAnimation: 'standing' },
   { file: 'BlenderExtras.glb', name: 'Marching', sourceAnimation: 'marching' },

@@ -375,35 +375,58 @@ def pose_walking(t: float, dur: float) -> tuple[dict, dict]:
 
 
 def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
-    # Raise bottle up in front-right of shoulder/chest (cheers/hydration toast), hold, then lower.
+    # Key times in seconds; reach -> raise in front of chest -> sip -> lower -> return.
     k_rest = v(-0.13, -0.96, 0.05)
     k_fore_rest = v(-0.06, -0.96, 0.12)
-    k_raise_arm = v(-0.26, -0.32, 0.91)
-    k_raise_fore = v(-0.04, 0.96, 0.26)
-    k_raise_arm_hi = v(-0.26, -0.22, 0.94)
-    k_raise_fore_hi = v(-0.04, 0.98, 0.20)
+    # Reach forward-right to pick up the glass without twisting behind the back.
+    k_reach_arm = v(-0.22, -0.78, 0.38)
+    k_reach_fore = v(-0.08, -0.35, 0.88)
+    # Elbow stays forward-down in front of chest; forearm angles up & inward toward mouth.
+    k_sip_arm = v(-0.20, -0.10, 0.92)
+    k_sip_fore = v(0.28, 0.88, 0.36)
+    k_sip_fore_tilt = v(0.24, 0.82, 0.50)
 
-    if t < 0.85:  # raise up
-        u = smooth(t / 0.85)
-        arm = blend(k_rest, k_raise_arm, u)
-        fore = blend(k_fore_rest, k_raise_fore, u)
-        head = -0.04 * u
-    elif t < 3.45:  # hold raised with a gentle toast lift
-        u = (t - 0.85) / 2.60
-        bob = 0.5 - 0.5 * math.cos(2.0 * math.pi * u)
-        arm = blend(k_raise_arm, k_raise_arm_hi, bob)
-        fore = blend(k_raise_fore, k_raise_fore_hi, bob)
-        head = -0.04 - 0.04 * bob
-    else:  # lower back to rest
-        u = smooth((t - 3.45) / max(0.2, dur - 3.45))
-        arm = blend(k_raise_arm, k_rest, u)
-        fore = blend(k_raise_fore, k_fore_rest, u)
-        head = -0.04 * (1.0 - u)
+    if t < 1.0:  # reach
+        u = t / 1.0
+        arm = blend(k_rest, k_reach_arm, u)
+        fore = blend(k_fore_rest, k_reach_fore, u)
+        head = 0.0
+    elif t < 1.45:  # pick up & raise
+        u = (t - 1.0) / 0.45
+        arm = blend(k_reach_arm, k_sip_arm, u)
+        fore = blend(k_reach_fore, k_sip_fore, u)
+        head = -0.1 * smooth(u)
+    elif t < 1.75:  # hold at mouth, slight head lean in
+        u = (t - 1.45) / 0.30
+        arm = k_sip_arm
+        fore = blend(k_sip_fore, k_sip_fore_tilt, math.sin(math.pi * u) * 0.5 + 0.5 * u)
+        head = -0.35
+    elif t < 2.45:  # sip: tilt forearm/glass + head back slightly
+        u = (t - 1.75) / 0.70
+        sip = math.sin(math.pi * u)
+        arm = k_sip_arm
+        fore = blend(k_sip_fore, k_sip_fore_tilt, sip)
+        head = -0.35 - 0.35 * sip
+    elif t < 3.05:  # lower slightly, glass still held
+        u = (t - 2.45) / 0.60
+        arm = k_sip_arm
+        fore = blend(k_sip_fore_tilt, k_sip_fore, u)
+        head = -0.35 * (1.0 - u)
+    elif t < 3.9:  # return glass to side
+        u = (t - 3.05) / 0.85
+        arm = blend(k_sip_arm, k_reach_arm, u)
+        fore = blend(k_sip_fore, k_reach_fore, u)
+        head = 0.0
+    else:  # release & relax
+        u = (t - 3.9) / (dur - 3.9)
+        arm = blend(k_reach_arm, k_rest, u)
+        fore = blend(k_reach_fore, k_fore_rest, u)
+        head = 0.0
 
     pose = idle_pose(t, dur, amp=0.25)
     pose[R_ARM] = arm
     pose[R_FORE] = fore
-    # Keep left arm relaxed cleanly at the side.
+    # Keep left arm relaxed cleanly at the side so it never clips wider jackets.
     pose[L_ARM] = list(ARMS_DOWN_LEFT)
     pose[L_FORE] = list(ARMS_DOWN_LEFT_FORE)
     return pose, {
@@ -413,7 +436,7 @@ def pose_drinking(t: float, dur: float) -> tuple[dict, dict]:
         "head_x": head,
         "head_z": 0.0,
         "right_arm_ik_mouth": False,
-        "finger_grip": 0.2 <= t <= dur - 0.25,
+        "finger_grip": 0.8 <= t <= 3.05,
     }
 
 
@@ -656,6 +679,7 @@ MOTIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "motions"
 
 # name -> (file, source start s, source end s, seconds blended back to the first frame)
 MOTION_CLIPS = {
+    "drinking": ("drink.glb", 0.0, 5.97, 1.5),
     "stretching": ("stretch.glb", 0.0, 7.0, 1.8),
     "standing": ("standup.glb", 0.0, 4.2, 0.0),
     "marching": ("standup.glb", 4.4, 7.97, 0.6),
@@ -1013,6 +1037,363 @@ def insert_frame(frame: int) -> None:
             pb.keyframe_insert(data_path="location", frame=frame)
 
 
+# ----------------------------------------------------------------------------
+# Drinking with a real pick-up: the right hand reaches for a bottle standing on
+# a side table, closes its fingers round it, brings the cap to the lips, puts it
+# back and lets go. The app keeps the bottle on the table outside the hold window
+# and in the fist inside it, so these times and offsets are mirrored in
+# GltfCharacter.tsx (DRINK_ATTACH / DRINK_RELEASE / bottle geometry).
+# ----------------------------------------------------------------------------
+
+DRINK_DURATION = 7.0
+DRINK_ATTACH = 1.45
+DRINK_RELEASE = 5.45
+FIST_TO_CAP = 0.133  # app metres from fist centre to cap tip (0.02 fist->origin + 0.113 origin->cap)
+FIST_TO_ORIGIN = 0.02
+BOTTLE_RADIUS = 0.031
+FIST_ALONG = 0.7  # fist centre: this far from wrist to middle knuckle...
+PALM_OFFSET = 0.42  # ...then this many hand lengths off the palm, so the bottle rests against it
+_wrap: dict = {}  # finger bone -> closed-on-bottle angle, solved once per rig
+_curl_sign: dict = {}  # finger -> +1/-1: which direction closes it toward the palm
+_curl_axis: dict = {}  # finger -> local rotation axis (X or Z depending on bone roll)
+KNUCKLE = "RightHandMiddle1"  # wrist->knuckle reference; mitten hands only have Index
+_palm_local = Vector((0.0, 0.0, 1.0))  # palm normal in hand-bone space (mitten hands)
+APP_HEIGHT = 1.78  # the app scales every avatar to this height
+
+
+def model_height() -> float:
+    zs = []
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            zs += [(obj.matrix_world @ Vector(c)).z for c in obj.bound_box]
+    return (max(zs) - min(zs)) if zs else APP_HEIGHT
+
+
+def _app_axes():
+    return app_to_blender((0.0, 1.0, 0.0)), app_to_blender((0.0, 0.0, 1.0)), app_to_blender((1.0, 0.0, 0.0))
+
+
+def mouth_in_head_space() -> Vector | None:
+    """Lip point in the head bone's bind space, found from the head-weighted face vertices."""
+    head_bone = find(HEAD, pose=False)
+    bind = armature.matrix_world @ head_bone.matrix_local
+    pts = []
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or head_bone.name not in obj.vertex_groups:
+            continue
+        gi = obj.vertex_groups[head_bone.name].index
+        for vert in obj.data.vertices:
+            for g in vert.groups:
+                if g.group == gi and g.weight >= 0.5:
+                    pts.append(blender_to_app(obj.matrix_world @ vert.co))
+                    break
+    if len(pts) < 50:
+        return None
+    hc = blender_to_app(bind.translation)
+    ys = [p.y for p in pts]
+    size = max(ys) - min(ys)
+    max_z = max(p.z for p in pts)
+    strip = [p for p in pts if abs(p.x - hc.x) < 0.12 * size]
+    front = [p for p in strip if p.z > hc.z + 0.35 * (max_z - hc.z)]
+    chin = min(p.y for p in front)
+    lower = [p for p in strip if chin <= p.y <= chin + 0.45 * (max(ys) - chin)]
+    nose = max(lower, key=lambda p: p.z)
+    mouth_y = chin + 0.55 * (nose.y - chin)
+    band = [p for p in strip if abs(p.y - mouth_y) < 0.04 * (nose.y - chin) + 0.002]
+    if not band:  # masks/helmets leave gaps: take the face vertices nearest that height
+        band = sorted((p for p in strip if p.z > hc.z), key=lambda p: abs(p.y - mouth_y))[:20]
+    mouth = Vector((hc.x, mouth_y, max(p.z for p in band)))
+    print(f"[drink] chin {chin:.3f} nose {nose.y:.3f}/{nose.z:.3f} mouth {mouth_y:.3f}/{mouth.z:.3f} head {hc.y:.3f}")
+    return bind.inverted() @ app_to_blender(mouth)
+
+
+def set_hand_curl(side: str, g: float) -> None:
+    """g: -1 fingers spread open, 0 relaxed, 1 closed round the bottle."""
+    prefix = side + "Hand"
+    for name, axis, relaxed, opened, factor in _finger_joints(prefix):
+        pb = find_optional(name)
+        if pb is None:
+            continue
+        finger = _finger_of(name)
+        use_ax = _curl_axis.get(finger, axis) if "Thumb" not in name else axis
+        closed = _wrap.get(name, relaxed + (1.37 if "Thumb" not in name else 0.73) * factor)
+        angle = relaxed + (closed - relaxed) * g if g >= 0 else relaxed + (relaxed - opened) * g
+        pb.rotation_quaternion = Quaternion(use_ax, angle * _curl_sign.get(finger, 1.0))
+    bpy.context.view_layer.update()
+
+
+def _finger_of(name: str) -> str:
+    return name.rstrip("0123456789")
+
+
+def _finger_joints(prefix: str):
+    """(bone, curl axis, relaxed angle, spread-open angle, share of a full curl) per finger joint."""
+    out = []
+    for finger in ("Index", "Middle", "Ring", "Pinky"):
+        for suffix, factor in (("1", 0.60), ("2", 0.72), ("3", 0.58), ("4", 0.30)):
+            out.append((prefix + finger + suffix, Vector((1.0, 0.0, 0.0)), 0.18 * factor, -0.12 * factor, factor))
+    thumb_axis = Vector((0.45, 0.0, 0.89)).normalized()
+    out.append((prefix + "Thumb1", thumb_axis, 0.12 * 0.65, 0.0, 0.65))
+    for suffix, factor in (("2", 0.55), ("3", 0.45), ("4", 0.20)):
+        out.append((prefix + "Thumb" + suffix, Vector((1.0, 0.0, 0.0)), 0.12 * factor, 0.0, factor))
+    return out
+
+
+def solve_wrap(origin: Vector, axis: Vector, radius: float, palm: Vector) -> None:
+    """Close each right-hand finger joint, base to tip, until the finger meets the bottle surface."""
+    _wrap.clear()
+    _curl_sign.clear()
+    _curl_axis.clear()
+    axis = axis.normalized()
+
+    def dist(p: Vector) -> float:
+        v_ = p - origin
+        return (v_ - axis * v_.dot(axis)).length
+
+    def tip_of(name: str) -> Vector:
+        pb = find(name)
+        kids = pb.children
+        if kids:
+            return (armature.matrix_world @ kids[0].matrix).translation
+        return (armature.matrix_world @ pb.matrix) @ Vector((0.0, pb.bone.length, 0.0))
+
+    joints = _finger_joints("RightHand")
+    for name, axis_l, relaxed, _opened, factor in joints:
+        pb = find_optional(name)
+        if pb is None:
+            continue
+        pb.rotation_quaternion = Quaternion(axis_l, 0.0)
+    bpy.context.view_layer.update()
+    # Find which local axis (+X/+Z) and sign (+1/-1) bends each finger furthest into the palm.
+    for name, axis_l, _relaxed, _opened, _factor in joints:
+        if not name.endswith("1") or find_optional(name) is None:
+            continue
+        pb = find(name)
+        before = tip_of(name)
+        candidates = (
+            [(axis_l, 1.0), (axis_l, -1.0)]
+            if "Thumb" in name
+            else [(Vector((1.0, 0.0, 0.0)), 1.0), (Vector((1.0, 0.0, 0.0)), -1.0), (Vector((0.0, 0.0, 1.0)), 1.0), (Vector((0.0, 0.0, 1.0)), -1.0)]
+        )
+        best_ax, best_s, best_dot = axis_l, 1.0, -1e9
+        for cand_ax, cand_s in candidates:
+            pb.rotation_quaternion = Quaternion(cand_ax, 0.4 * cand_s)
+            bpy.context.view_layer.update()
+            dot = (tip_of(name) - before).dot(palm)
+            if dot > best_dot:
+                best_dot, best_ax, best_s = dot, cand_ax, cand_s
+        pb.rotation_quaternion = Quaternion(axis_l, 0.0)
+        bpy.context.view_layer.update()
+        finger = _finger_of(name)
+        _curl_axis[finger] = best_ax
+        _curl_sign[finger] = best_s
+    print("[drink] curl axis/sign " + ", ".join(f"{k[9:]}={'Z' if _curl_axis[k].z > 0.5 and _curl_axis[k].x < 0.1 else 'X'}{_curl_sign[k]:+.0f}" for k in _curl_sign))
+    for name, axis_l, relaxed, _opened, factor in joints:
+        pb = find_optional(name)
+        if pb is None:
+            continue
+        finger = _finger_of(name)
+        use_ax = _curl_axis.get(finger, axis_l) if "Thumb" not in name else axis_l
+        pb.rotation_quaternion = Quaternion(use_ax, relaxed * _curl_sign.get(finger, 1.0))
+    bpy.context.view_layer.update()
+    for name, axis_l, relaxed, _opened, factor in joints:
+        pb = find_optional(name)
+        if pb is None:
+            continue
+        finger = _finger_of(name)
+        use_ax = _curl_axis.get(finger, axis_l) if "Thumb" not in name else axis_l
+        sign = _curl_sign.get(finger, 1.0)
+        seg = (tip_of(name) - (armature.matrix_world @ pb.matrix).translation).length
+        thickness = 0.35 * seg if "Thumb" not in name else 0.4 * seg
+        limit = 1.75 * (factor / 0.72) if "Thumb" not in name else 1.0
+        angle = relaxed
+        while angle < limit:
+            pb.rotation_quaternion = Quaternion(use_ax, (angle + 0.03) * sign)
+            bpy.context.view_layer.update()
+            if dist(tip_of(name)) < radius + thickness:
+                break
+            angle += 0.03
+        pb.rotation_quaternion = Quaternion(use_ax, angle * sign)
+        bpy.context.view_layer.update()
+        _wrap[name] = angle
+    print("[drink] wrap " + ", ".join(f"{n[9:]}={a:.2f}" for n, a in _wrap.items() if n.endswith("1") or n.endswith("2")))
+
+
+def _frame_quat(d: Vector, a: Vector) -> Quaternion:
+    from mathutils import Matrix
+    d = d.normalized()
+    a = (a - d * a.dot(d)).normalized()
+    return Matrix((d, a, d.cross(a))).transposed().to_quaternion()
+
+
+def _frame_axes(q: Quaternion):
+    m = q.to_matrix()
+    return m.col[0].copy(), m.col[1].copy()
+
+
+def set_hand_frame(d: Vector, a: Vector) -> None:
+    """Point wrist->middle knuckle along d and the index->pinky knuckle line along a."""
+    aim_world(R_HAND, KNUCKLE, d)
+    pb = find(R_HAND)
+    if find_optional("RightHandPinky1") is not None:
+        knuckles = world_head("RightHandIndex1") - world_head("RightHandPinky1")
+    else:
+        # Mitten hand: the thumb side is d x palm.
+        palm_now = (armature.matrix_world @ pb.matrix).to_quaternion() @ _palm_local
+        knuckles = d.normalized().cross(palm_now)
+    axis = d.normalized()
+    cur = knuckles - axis * knuckles.dot(axis)
+    tgt = a - axis * a.dot(axis)
+    if cur.length < 1e-6 or tgt.length < 1e-6:
+        return
+    cur.normalize()
+    tgt.normalize()
+    angle = math.atan2(axis.dot(cur.cross(tgt)), cur.dot(tgt))
+    q_world = (armature.matrix_world @ pb.matrix).to_quaternion()
+    pb.rotation_quaternion = pb.rotation_quaternion @ (q_world.inverted() @ Quaternion(axis, angle) @ q_world)
+    bpy.context.view_layer.update()
+
+
+def right_arm_ik(target: Vector, pole: Vector) -> None:
+    s_w, e_w, h_w = world_head(R_ARM), world_head(R_FORE), world_head(R_HAND)
+    upper, lower = two_link_ik(blender_to_app(s_w), blender_to_app(target), (e_w - s_w).length, (h_w - e_w).length, blender_to_app(pole))
+    aim_app(R_ARM, R_FORE, upper)
+    aim_app(R_FORE, R_HAND, lower)
+
+
+def _hermite(keys, t: float) -> Vector:
+    """Smooth path through (time, point) keys with matched velocities."""
+    if t <= keys[0][0]:
+        return keys[0][1].copy()
+    if t >= keys[-1][0]:
+        return keys[-1][1].copy()
+    i = max(j for j in range(len(keys) - 1) if keys[j][0] <= t)
+    (t0, p0), (t1, p1) = keys[i], keys[i + 1]
+
+    def tangent(j):
+        if j == 0 or j == len(keys) - 1:
+            return Vector((0.0, 0.0, 0.0))
+        (ta, pa), (tb, pb_) = keys[j - 1], keys[j + 1]
+        if (p1 - p0).length < 1e-6:
+            return Vector((0.0, 0.0, 0.0))
+        return (pb_ - pa) / max(tb - ta, 1e-6)
+
+    m0, m1, h = tangent(i), tangent(i + 1), t1 - t0
+    if (p1 - p0).length < 1e-6:
+        m0 = m1 = Vector((0.0, 0.0, 0.0))
+    u = (t - t0) / h
+    h00, h10, h01, h11 = 2 * u**3 - 3 * u**2 + 1, u**3 - 2 * u**2 + u, -2 * u**3 + 3 * u**2, u**3 - u**2
+    return p0 * h00 + m0 * (h10 * h) + p1 * h01 + m1 * (h11 * h)
+
+
+def _stepped(keys, t: float, lerp):
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if t <= t1:
+            return lerp(a, b, smooth((t - t0) / max(t1 - t0, 1e-6)))
+    return keys[-1][1]
+
+
+def _drink_source_time(t: float) -> float:
+    """Body motion from the drink capture: still while reaching, lift/sip in sync with the hand."""
+    if t < 1.6:
+        return 0.6
+    if t < 2.55:
+        return 0.8 + (t - 1.6) / 0.95 * 1.0
+    if t < 4.2:
+        return 1.8 + (t - 2.55) / 1.65 * 1.6
+    if t < 5.15:
+        return 1.8 - (t - 4.2) / 0.95 * 1.0
+    return 0.6
+
+
+def _drink_grip(t: float) -> float:
+    for t0, t1, a, b in ((0.0, 0.7, 0, 0), (0.7, 1.2, 0, -1), (1.2, 1.3, -1, -1), (1.3, 1.6, -1, 1), (1.6, 5.3, 1, 1),
+                         (5.3, 5.6, 1, -1), (5.6, 6.3, -1, 0), (6.3, 99.0, 0, 0)):
+        if t0 <= t < t1:
+            return a + (b - a) * smooth((t - t0) / (t1 - t0))
+    return 0.0
+
+
+def make_drink_pickup_clip() -> float:
+    m = load_motion("drink.glb")
+    s = model_height() / APP_HEIGHT  # Blender metres per app metre
+    mouth_local = mouth_in_head_space()
+    reset_pose()
+    global KNUCKLE, _palm_local
+    KNUCKLE = "RightHandMiddle1" if find_optional("RightHandMiddle1") is not None else "RightHandIndex1"
+    # Mixamo T-pose rest: palms face down. Keep that palm normal in hand-bone space.
+    rest_hand_q = (armature.matrix_world @ find(R_HAND).matrix).to_quaternion()
+    _palm_local = rest_hand_q.inverted() @ Vector((0.0, 0.0, -1.0))
+    print(f"[drink] knuckle {KNUCKLE}, rest hand dir {tuple(round(c, 2) for c in (world_head(KNUCKLE) - world_head(R_HAND)).normalized())}")
+    mid_len = (world_head(KNUCKLE) - world_head(R_HAND)).length
+    _wrap.clear()
+    frames = int(round(DRINK_DURATION * FPS))
+    up, fwd, left = _app_axes()
+    down, back, right = -up, -fwd, -left
+
+    def sip_frame(tilt: float):
+        a = (-fwd * math.cos(tilt) - up * math.sin(tilt) + left * 0.3).normalized()
+        d = (up + fwd * 0.15 + right * 0.25).normalized()
+        return _frame_quat(d, a)
+
+    q_hang = _frame_quat((down + fwd * 0.1 + left * 0.05).normalized(), fwd)
+    q_grab = _frame_quat((fwd + left * 0.35).normalized(), up)
+    q_sip_touch, q_sip = sip_frame(math.radians(12)), sip_frame(math.radians(38))
+    q_carry = q_grab.slerp(q_sip_touch, 0.5)
+
+    for i in range(frames + 1):
+        t = min(i / FPS, DRINK_DURATION)
+        frame = tweak_drinking(motion_frame(m, _drink_source_time(t)), t)
+        apply_motion(frame, grip=False)
+
+        shoulder = world_head(R_ARM)
+        arm_len = (world_head(R_FORE) - shoulder).length + (world_head(R_HAND) - world_head(R_FORE)).length
+        head_m = armature.matrix_world @ find(HEAD).matrix
+        lips = head_m @ mouth_local if mouth_local is not None else world_head(HEAD) + fwd * 0.1 * s
+
+        def palm_dir(q):
+            d, a = _frame_axes(q)
+            return a.cross(d).normalized()
+
+        def fist(q, wrist):
+            d, _a = _frame_axes(q)
+            return wrist + d * (FIST_ALONG * mid_len) + palm_dir(q) * (PALM_OFFSET * mid_len)
+
+        def at_lips(q):
+            _d, a = _frame_axes(q)
+            return lips + a * (0.004 * s) - a * (FIST_TO_CAP * s)
+
+        hang = fist(q_hang, shoulder + (down + fwd * 0.06 + right * 0.10).normalized() * (0.96 * arm_len))
+        grab = fist(q_grab, shoulder + (down * 0.80 + fwd * 0.45 + right * 0.15).normalized() * (0.90 * arm_len))
+        pre = grab - _frame_axes(q_grab)[0] * (0.08 * s) + up * (0.03 * s)
+        touch, sip = at_lips(q_sip_touch), at_lips(q_sip)
+        carry = grab.lerp(touch, 0.5) + fwd * (0.06 * s)
+
+        keys = [(0.0, hang), (0.45, hang), (1.05, pre), (1.3, grab), (1.6, grab), (2.05, carry), (2.55, touch), (2.95, sip),
+                (3.9, sip), (4.25, touch), (4.7, carry), (5.15, grab + up * (0.012 * s)), (5.3, grab), (5.6, grab),
+                (5.95, pre), (6.5, hang), (DRINK_DURATION, hang)]
+        quats = [(0.0, q_hang), (0.45, q_hang), (1.05, q_grab), (1.6, q_grab), (2.05, q_carry), (2.55, q_sip_touch),
+                 (2.95, q_sip), (3.9, q_sip), (4.25, q_sip_touch), (4.7, q_carry), (5.15, q_grab), (5.95, q_grab),
+                 (6.5, q_hang), (DRINK_DURATION, q_hang)]
+        pole_back = shoulder + (down * 0.3 + back * 0.3 + right * 0.25) * arm_len
+        pole_out = shoulder + (down * 0.6 + right * 0.5 + fwd * 0.1) * arm_len
+        poles = [(0.0, pole_back), (1.6, pole_back), (2.55, pole_out), (4.25, pole_out), (5.15, pole_back), (DRINK_DURATION, pole_back)]
+
+        f = _hermite(keys, t)
+        q = _stepped(quats, t, lambda a, b, u: a.slerp(b, u))
+        d, a = _frame_axes(q)
+        pole = _stepped(poles, t, lambda a_, b_, u: a_.lerp(b_, u))
+        right_arm_ik(f - d * (FIST_ALONG * mid_len) - a.cross(d).normalized() * (PALM_OFFSET * mid_len), pole)
+        set_hand_frame(d, a)
+        if not _wrap:
+            solve_wrap(f + a * (FIST_TO_ORIGIN * s), a, BOTTLE_RADIUS * s, a.cross(d).normalized())
+        set_hand_curl("Right", _drink_grip(t))
+        insert_frame(i + 1)
+    return DRINK_DURATION
+
+
 def make_clip(name: str, duration: float) -> None:
     action = bpy.data.actions.new(name)
     if armature.animation_data is None:
@@ -1025,6 +1406,12 @@ def make_clip(name: str, duration: float) -> None:
             armature.animation_data.action_slot = action.slots[0]
     except Exception:
         pass
+
+    if name == "drinking" and find_optional("RightHandIndex1"):
+        action.name = "drinking_pickup"
+        real = make_drink_pickup_clip()
+        print(f"[blender] authored drinking_pickup: {real:.2f}s")
+        return
 
     if name in MOTION_CLIPS and os.path.exists(os.path.join(MOTIONS_DIR, MOTION_CLIPS[name][0])):
         real = make_motion_clip(name)
