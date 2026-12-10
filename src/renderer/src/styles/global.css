@@ -164,6 +164,14 @@ html[data-theme='light'] ::-webkit-scrollbar-thumb:hover {
   .pm-scroll {
     scrollbar-gutter: stable;
   }
+
+  .pm-window-drag {
+    -webkit-app-region: drag;
+  }
+
+  .pm-window-no-drag {
+    -webkit-app-region: no-drag;
+  }
 }
 
 /* Window chrome must never highlight when the avatar is dragged around. */
