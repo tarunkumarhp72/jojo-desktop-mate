@@ -1,6 +1,7 @@
 import { powerMonitor } from 'electron'
 import type { EngineStatus, Reminder, ReminderFire, ReminderId } from '@shared/types'
 import { getSettings, listReminders, logEvent, readRuntime, updateSettings, writeRuntime } from './db'
+import { shiftService } from './shift'
 
 type EngineEvent =
   | { type: 'fire'; payload: ReminderFire }
@@ -61,7 +62,11 @@ export class ReminderEngine {
     }
 
     if (now - this.lastGlobalFire < GLOBAL_GAP_MS) return
-    if (isQuietHours(settings.quietHours)) return
+    if (settings.shiftMode === 'biometric') {
+      if (shiftService.isBlockingReminders(settings)) return
+    } else if (isQuietHours(settings.quietHours)) {
+      return
+    }
 
     const due = reminders
       .filter((reminder) => reminder.enabled)

@@ -112,15 +112,33 @@ export function SettingsApp() {
         <div className="hidden sm:mt-auto sm:block sm:space-y-2">
           <div className="px-2">
             <div className="flex items-center gap-1.5">
-              <span className={`h-1.5 w-1.5 rounded-full ${paused ? 'bg-amber-300' : 'bg-sand-100'}`} />
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  paused || (data.shift?.mode === 'biometric' && data.shift.phase !== 'active')
+                    ? 'bg-amber-400'
+                    : 'bg-sand-100'
+                }`}
+              />
               <p className="text-[11px] font-medium text-sand-200">
-                {paused ? 'Reminders paused' : 'Reminders running'}
+                {paused
+                  ? 'Reminders paused'
+                  : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
+                    ? 'Waiting for punch-in'
+                    : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
+                      ? 'Shift ended'
+                      : data.shift?.mode === 'biometric' && data.shift.phase === 'unconfigured'
+                        ? '3T sign-in needed'
+                        : 'Reminders running'}
               </p>
             </div>
             <p className="mt-1 text-[10.5px] leading-snug text-sand-500">
               {paused
                 ? `Back in ${Math.max(1, Math.round(((data.status?.pausedUntil ?? 0) - Date.now()) / 60_000))} minutes.`
-                : `${data.reminders.filter((r) => r.enabled).length} habits active today.`}
+                : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
+                  ? 'Starts on first 3T punch.'
+                  : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
+                    ? '9h 30m shift complete.'
+                    : `${data.reminders.filter((r) => r.enabled).length} habits active today.`}
             </p>
           </div>
           <p className="px-2 text-[10px] text-sand-500/70">v{data.version} · on-device only</p>
@@ -131,7 +149,14 @@ export function SettingsApp() {
         <div className="hidden h-9 shrink-0 border-b border-white/[0.07] bg-carbon-950 sm:block" />
         <main className="pm-scroll flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1680px] px-5 pb-12 pt-5 sm:px-8 sm:pt-6 lg:px-12">
-            {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
+            {tab === 'overview' && (
+              <Overview
+                data={data}
+                settings={settings}
+                notify={() => undefined}
+                onOpenGeneral={() => setTab('general')}
+              />
+            )}
             {tab === 'reminders' && <Reminders data={data} />}
             {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}
             {tab === 'general' && <General data={data} settings={settings} />}

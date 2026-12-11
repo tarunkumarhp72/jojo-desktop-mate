@@ -1,8 +1,12 @@
-import { useState } from 'react'
-import type { AppSettings, ThemeMode } from '@shared/types'
+import { useState, type FormEvent } from 'react'
+import type { AppSettings, ShiftScheduleMode, ThemeMode } from '@shared/types'
 import { bridge } from '../../lib/bridge'
-import { Button, Card, NumberField, PanelHeader, Row, Slider, TimeField, Toggle } from '../ui'
+import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle } from '../ui'
 import type { DeskData } from '../useDeskData'
+
+function formatShiftClock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
 
 export function General({
   data,
@@ -12,6 +16,38 @@ export function General({
   settings: AppSettings
 }) {
   const [confirmClear, setConfirmClear] = useState(false)
+  const [emailInput, setEmailInput] = useState(data.shift?.email || settings.biometricEmail || '')
+  const [passwordInput, setPasswordInput] = useState('')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+
+  const shift = data.shift
+  const shiftMode: ShiftScheduleMode = settings.shiftMode ?? 'manual'
+
+  const handleLogin = async (event: FormEvent) => {
+    event.preventDefault()
+    setAuthError(null)
+    setAuthBusy(true)
+    try {
+      await data.loginShift(emailInput, passwordInput)
+      setPasswordInput('')
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : String(err)
+      setAuthError(raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''))
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  const handleRefresh = async () => {
+    setSyncBusy(true)
+    try {
+      await data.refreshShift()
+    } finally {
+      setSyncBusy(false)
+    }
+  }
 
   return (
     <>
@@ -86,31 +122,170 @@ export function General({
 
       <Card className="mt-4">
         <Row
-          title="Quiet hours"
-          hint="No nudges during this window. Overnight ranges work too."
+          title="Shift schedule"
+          hint="Auto-start reminders on today's first 3T biometric punch-in (+9h 30m shift), or use static quiet hours."
         >
-          <Toggle
-            checked={settings.quietHours.enabled}
-            label="Quiet hours"
-            onChange={(enabled) =>
-              void data.updateSettings({ quietHours: { ...settings.quietHours, enabled } })
-            }
-          />
+          <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
+            {(
+              [
+                { value: 'biometric', label: '3T Biometric' },
+                { value: 'manual', label: 'Manual' }
+              ] as { value: ShiftScheduleMode; label: string }[]
+            ).map((opt) => {
+              const active = shiftMode === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => void data.updateSettings({ shiftMode: opt.value })}
+                  className={`pm-focus rounded-md px-3 py-1 text-[12px] font-medium transition ${
+                    active ? 'bg-mint-400 text-carbon-950 shadow-sm' : 'text-sand-300 hover:text-sand-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
         </Row>
-        <div className={`flex items-center gap-2 px-4 pb-4 transition-opacity ${settings.quietHours.enabled ? '' : 'pointer-events-none opacity-40'}`}>
-          <TimeField
-            value={settings.quietHours.start}
-            onChange={(start) => void data.updateSettings({ quietHours: { ...settings.quietHours, start } })}
-          />
-          <span className="text-[11.5px] text-sand-500">to</span>
-          <TimeField
-            value={settings.quietHours.end}
-            onChange={(end) => void data.updateSettings({ quietHours: { ...settings.quietHours, end } })}
-          />
-          <span className="ml-2 text-[11px] text-sand-500">
-            {settings.quietHours.start} until {settings.quietHours.end}
-          </span>
-        </div>
+
+        <div className="h-px bg-white/5" />
+
+        {shiftMode === 'biometric' ? (
+          <div className="px-4 py-4">
+            {shift?.connected ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[12.5px] font-medium text-sand-100">
+                      {shift.employeeName ?? shift.email}
+                      {shift.employeeNumber ? (
+                        <span className="ml-2 text-[11.5px] font-normal text-sand-500">
+                          · {shift.employeeNumber}
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-sand-500">
+                      {shift.lastSyncedAt
+                        ? `Last synced at ${formatShiftClock(shift.lastSyncedAt)}`
+                        : 'Connected to 3T attendance'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button variant="ghost" size="sm" onClick={() => void handleRefresh()} disabled={syncBusy}>
+                      {syncBusy ? 'Syncing…' : 'Sync now'}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => void data.logoutShift()}>
+                      Sign out
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-white/[0.03] px-3.5 py-3 ring-1 ring-inset ring-white/10">
+                  {shift.punchInAt && shift.shiftEndAt ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <div className="flex items-center gap-3">
+                        <span className="text-sand-500">
+                          First punch-in:{' '}
+                          <strong className="font-semibold text-sand-100">
+                            {formatShiftClock(shift.punchInAt)}
+                          </strong>
+                        </span>
+                        <span className="text-sand-500">→</span>
+                        <span className="text-sand-500">
+                          Shift end (+9h 30m):{' '}
+                          <strong className="font-semibold text-sand-100">
+                            {formatShiftClock(shift.shiftEndAt)}
+                          </strong>
+                        </span>
+                      </div>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                        style={
+                          shift.phase === 'active'
+                            ? { backgroundColor: '#34d39922', color: '#10b981' }
+                            : { backgroundColor: '#f59e0b22', color: '#d97706' }
+                        }
+                      >
+                        {shift.phase === 'active' ? 'Shift active' : 'Shift ended'}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-[11.5px] text-sand-300">
+                      No biometric punch-in recorded yet for today ({shift.date}). Reminders stay paused until your first punch-in.
+                    </p>
+                  )}
+                  {shift.error ? (
+                    <p className="mt-2 text-[11px] text-red-500">Sync error: {shift.error}</p>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleLogin(e)} className="space-y-3">
+                <p className="text-[11.5px] text-sand-500">
+                  Sign in with your 3T account to sync today&apos;s first biometric punch-in automatically. Credentials stay encrypted on this device only.
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <TextField
+                    type="email"
+                    value={emailInput}
+                    onChange={setEmailInput}
+                    placeholder="Work email (3T)"
+                  />
+                  <TextField
+                    type="password"
+                    value={passwordInput}
+                    onChange={setPasswordInput}
+                    placeholder="Password"
+                  />
+                </div>
+                {authError ? <p className="text-[11.5px] text-red-500">{authError}</p> : null}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-sand-500">
+                    Shift window: first punch-in + 9h 30m
+                  </span>
+                  <Button
+                    type="submit"
+                    variant="solid"
+                    size="sm"
+                    disabled={authBusy || !emailInput.trim() || !passwordInput}
+                  >
+                    {authBusy ? 'Connecting…' : 'Connect 3T account'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        ) : (
+          <>
+            <Row
+              title="Quiet hours"
+              hint="No nudges during this window. Overnight ranges work too."
+            >
+              <Toggle
+                checked={settings.quietHours.enabled}
+                label="Quiet hours"
+                onChange={(enabled) =>
+                  void data.updateSettings({ quietHours: { ...settings.quietHours, enabled } })
+                }
+              />
+            </Row>
+            <div className={`flex items-center gap-2 px-4 pb-4 transition-opacity ${settings.quietHours.enabled ? '' : 'pointer-events-none opacity-40'}`}>
+              <TimeField
+                value={settings.quietHours.start}
+                onChange={(start) => void data.updateSettings({ quietHours: { ...settings.quietHours, start } })}
+              />
+              <span className="text-[11.5px] text-sand-500">to</span>
+              <TimeField
+                value={settings.quietHours.end}
+                onChange={(end) => void data.updateSettings({ quietHours: { ...settings.quietHours, end } })}
+              />
+              <span className="ml-2 text-[11px] text-sand-500">
+                {settings.quietHours.start} until {settings.quietHours.end}
+              </span>
+            </div>
+          </>
+        )}
       </Card>
 
       <Card className="mt-4">

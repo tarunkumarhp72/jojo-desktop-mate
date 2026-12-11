@@ -25,6 +25,7 @@ import {
   updateSettings
 } from './db'
 import { engine } from './reminders'
+import { shiftService } from './shift'
 import {
   applySizePreset,
   createSettingsWindow,
@@ -78,6 +79,10 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
         height: 36
       })
     }
+  }
+  if ('shiftMode' in patch) {
+    broadcast(IPC.shiftChanged, shiftService.status(next))
+    if (next.shiftMode === 'biometric') void shiftService.refresh()
   }
   broadcast(IPC.settingsChanged, next)
 }
@@ -133,6 +138,14 @@ export function registerIpc(): void {
     broadcast(IPC.statsChanged, stats)
     return stats
   })
+
+  /* ---------------------------------------------------------------- shift */
+  ipcMain.handle(IPC.shiftStatus, () => shiftService.status())
+  ipcMain.handle(IPC.shiftLogin, (_event, payload: { email: string; password: string }) =>
+    shiftService.login(payload.email, payload.password)
+  )
+  ipcMain.handle(IPC.shiftLogout, () => shiftService.logout())
+  ipcMain.handle(IPC.shiftRefresh, () => shiftService.refresh())
 
   /* --------------------------------------------------------------- window */
   ipcMain.on(IPC.windowIgnoreMouse, (_event, ignore: boolean) => setIgnoreMouse(ignore))
@@ -194,6 +207,11 @@ export function registerIpc(): void {
       broadcast(IPC.remindersStatusChanged, event.payload)
     }
   })
+
+  shiftService.on('change', (status) => {
+    broadcast(IPC.shiftChanged, status)
+  })
+  shiftService.start()
 }
 
 export function sendToAvatar(channel: string, payload: unknown): void {

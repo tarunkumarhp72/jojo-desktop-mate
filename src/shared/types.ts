@@ -46,6 +46,8 @@ export interface Reminder {
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type SizePreset = 'small' | 'medium' | 'large'
 export type ThemeMode = 'system' | 'light' | 'dark'
+export type ShiftScheduleMode = 'manual' | 'biometric'
+export type ShiftPhase = 'manual' | 'unconfigured' | 'waiting_punch' | 'active' | 'ended' | 'error'
 export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'remy' | 'xbot' | 'robot' | 'woman'
 
 export interface QuietHours {
@@ -79,6 +81,8 @@ export interface AppSettings {
   /** Built-in avatar variant used when modelSource is `bundled`. */
   avatarChoice: AvatarChoice
   theme: ThemeMode
+  shiftMode: ShiftScheduleMode
+  biometricEmail: string
 }
 
 export interface ReminderFire {
@@ -134,6 +138,24 @@ export interface ModelInfo {
   error?: string
 }
 
+export interface ShiftStatus {
+  mode: ShiftScheduleMode
+  connected: boolean
+  employeeName: string | null
+  employeeNumber: string | null
+  departmentId: string | null
+  email: string | null
+  /** Local YYYY-MM-DD date string used for today's attendance lookup. */
+  date: string
+  /** Epoch ms of today's first biometric "in" punch (null if not punched in yet or manual). */
+  punchInAt: number | null
+  /** Epoch ms of shift end (punchInAt + 9h 30m). */
+  shiftEndAt: number | null
+  phase: ShiftPhase
+  lastSyncedAt: number | null
+  error: string | null
+}
+
 export interface EngineStatus {
   pausedUntil: number | null
   nextFireAt: Partial<Record<ReminderId, number>>
@@ -172,6 +194,13 @@ export interface PixelmateApi {
   stats: {
     get: () => Promise<Stats>
     onChange: (cb: (stats: Stats) => void) => () => void
+  }
+  shift: {
+    status: () => Promise<ShiftStatus>
+    login: (email: string, password: string) => Promise<ShiftStatus>
+    logout: () => Promise<ShiftStatus>
+    refresh: () => Promise<ShiftStatus>
+    onChange: (cb: (status: ShiftStatus) => void) => () => void
   }
   window: {
     setIgnoreMouse: (ignore: boolean) => void

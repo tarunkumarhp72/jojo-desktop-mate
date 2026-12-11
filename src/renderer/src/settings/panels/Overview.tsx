@@ -41,12 +41,167 @@ function nextReminderText(data: DeskData, now: number): string {
     const minutes = Math.max(1, Math.round((data.status.pausedUntil - now) / 60_000))
     return `Paused for ${minutes} more min`
   }
+  const shift = data.shift
+  if (shift?.mode === 'biometric') {
+    if (shift.phase === 'unconfigured') return 'Connect 3T for shift schedule'
+    if (shift.phase === 'waiting_punch') return "Waiting for today's punch-in"
+    if (shift.phase === 'ended') return 'Shift complete for today'
+    if (shift.phase === 'error') return '3T sync unavailable'
+  }
   const entries = Object.entries(data.status?.nextFireAt ?? {}) as [ReminderId, number][]
   if (entries.length === 0) return 'No reminders enabled'
   const [, at] = entries.sort((a, b) => a[1] - b[1])[0]
   const minutes = Math.max(0, Math.round((at - now) / 60_000))
   if (minutes <= 0) return 'Any moment now'
   return `Next nudge in ${minutes} min`
+}
+
+function formatHms(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+  const secs = totalSec % 60
+  return [hours, mins, secs].map((v) => String(v).padStart(2, '0')).join(':')
+}
+
+function formatShiftTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+function ShiftCountdownCard({
+  data,
+  onOpenGeneral
+}: {
+  data: DeskData
+  onOpenGeneral: () => void
+}) {
+  const now = useNow(1000)
+  const [syncing, setSyncing] = useState(false)
+  const shift = data.shift
+
+  const handleSync = async () => {
+    setSyncing(true)
+    try {
+      await data.refreshShift()
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const punchInAt = shift?.punchInAt ?? null
+  const shiftEndAt = shift?.shiftEndAt ?? null
+  const shiftTotalMs = punchInAt && shiftEndAt ? Math.max(1, shiftEndAt - punchInAt) : 1
+  const remainingMs = shiftEndAt ? Math.max(0, shiftEndAt - now) : 0
+  const elapsedPct =
+    punchInAt && shiftEndAt
+      ? Math.min(100, Math.max(0, Math.round(((now - punchInAt) / shiftTotalMs) * 100)))
+      : 0
+
+  if (shift?.mode !== 'biometric') {
+    return (
+      <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[17px] font-semibold text-sand-100">Manual schedule</p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onOpenGeneral}>
+            Connect 3T
+          </Button>
+        </div>
+        <p className="mt-2 text-[11.5px] text-sand-500">
+          Link your 3T attendance in General to track your 9h 30m shift timer automatically.
+        </p>
+      </Card>
+    )
+  }
+
+  if (!shift.connected) {
+    return (
+      <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[17px] font-semibold text-sand-100">Sign in required</p>
+          </div>
+          <Button variant="solid" size="sm" onClick={onOpenGeneral}>
+            Sign in
+          </Button>
+        </div>
+        <p className="mt-2 text-[11.5px] text-sand-500">
+          Connect your 3T biometric account in General to fetch today&apos;s punch-in.
+        </p>
+      </Card>
+    )
+  }
+
+  if (!punchInAt || !shiftEndAt) {
+    return (
+      <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[17px] font-semibold text-sand-100">
+              {shift.error ? 'Sync unavailable' : 'Waiting for punch-in'}
+            </p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => void handleSync()} disabled={syncing}>
+            {syncing ? 'Syncing…' : 'Sync'}
+          </Button>
+        </div>
+        <p className="mt-2 text-[11.5px] text-sand-500">
+          {shift.error ? shift.error : `No punch-in yet for ${shift.date}. Starts 9h 30m window on first punch.`}
+        </p>
+      </Card>
+    )
+  }
+
+  const ended = now >= shiftEndAt
+
+  return (
+    <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift remaining</p>
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              style={
+                ended
+                  ? { backgroundColor: '#f59e0b22', color: '#d97706' }
+                  : { backgroundColor: '#34d39922', color: '#10b981' }
+              }
+            >
+              {ended ? 'Shift ended' : 'Active'}
+            </span>
+          </div>
+          <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
+            {formatHms(remainingMs)}
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" onClick={() => void handleSync()} disabled={syncing}>
+          {syncing ? 'Syncing…' : 'Sync'}
+        </Button>
+      </div>
+
+      <div className="mt-3">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${elapsedPct}%`,
+              backgroundColor: ended ? '#f59e0b' : '#38bdf8'
+            }}
+          />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] tabular-nums text-sand-500">
+          <span>In {formatShiftTime(punchInAt)}</span>
+          <span>{elapsedPct}%</span>
+          <span>Out {formatShiftTime(shiftEndAt)}</span>
+        </div>
+      </div>
+    </Card>
+  )
 }
 
 function shortHabitLabel(id: string, label: string): string {
@@ -425,11 +580,13 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
 
 export function Overview({
   data,
-  settings
+  settings,
+  onOpenGeneral
 }: {
   data: DeskData
   settings: AppSettings
   notify: (message: string) => void
+  onOpenGeneral: () => void
 }) {
   const now = useNow()
   const paused = Boolean(data.status?.pausedUntil && data.status.pausedUntil > now)
@@ -496,40 +653,48 @@ export function Overview({
 
   return (
     <>
-      <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-        <div className="flex items-center gap-3.5">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.04] text-sand-200 ring-1 ring-inset ring-white/10">
-            <Icon name="person" />
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+        <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 lg:col-span-7">
+          <div className="flex items-center gap-3.5">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.04] text-sand-200 ring-1 ring-inset ring-white/10">
+              <Icon name="person" />
+            </div>
+            <div>
+              <p className="text-[14px] font-semibold text-sand-100">{nextReminderText(data, now)}</p>
+              <p className="mt-0.5 text-[11.5px] text-sand-500">
+                {paused
+                  ? 'Reminders are on hold.'
+                  : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
+                    ? 'Waiting for first biometric punch-in.'
+                    : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
+                      ? '9h 30m shift window finished today.'
+                      : `${settings.companionName} · ${enabledCount} of ${data.reminders.length} habits enabled`}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-[14px] font-semibold text-sand-100">{nextReminderText(data, now)}</p>
-            <p className="mt-0.5 text-[11.5px] text-sand-500">
-              {paused
-                ? 'Reminders are on hold.'
-                : `${settings.companionName} · ${enabledCount} of ${data.reminders.length} habits enabled`}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => data.play('waving', 'Hello again. How is your posture right now?')}>
-            Say hello
-          </Button>
-          {paused ? (
-            <Button variant="solid" size="sm" onClick={() => void data.pause(null)}>
-              Resume now
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => data.play('waving', 'Hello again. How is your posture right now?')}>
+              Say hello
             </Button>
-          ) : (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => void data.pause(60)}>
-                Pause 1 h
+            {paused ? (
+              <Button variant="solid" size="sm" onClick={() => void data.pause(null)}>
+                Resume now
               </Button>
-              <Button variant="solid" size="sm" onClick={() => void data.pause(180)}>
-                Pause 3 hours
-              </Button>
-            </>
-          )}
-        </div>
-      </Card>
+            ) : (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => void data.pause(60)}>
+                  Pause 1 h
+                </Button>
+                <Button variant="solid" size="sm" onClick={() => void data.pause(180)}>
+                  Pause 3 hours
+                </Button>
+              </>
+            )}
+          </div>
+        </Card>
+
+        <ShiftCountdownCard data={data} onOpenGeneral={onOpenGeneral} />
+      </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {kpis.map((kpi) => (

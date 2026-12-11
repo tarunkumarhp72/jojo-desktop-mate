@@ -65,6 +65,7 @@ export function Button({
   onClick,
   variant = 'ghost',
   size = 'md',
+  type = 'button',
   disabled,
   className = ''
 }: {
@@ -72,6 +73,7 @@ export function Button({
   onClick?: () => void
   variant?: 'solid' | 'ghost' | 'danger'
   size?: 'sm' | 'md'
+  type?: 'button' | 'submit'
   disabled?: boolean
   className?: string
 }) {
@@ -84,7 +86,7 @@ export function Button({
     danger: 'text-red-200/90 ring-1 ring-inset ring-red-400/20 hover:bg-red-500/10'
   }
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`${base} ${sizes} ${variants[variant]} ${className}`}>
+    <button type={type} onClick={onClick} disabled={disabled} className={`${base} ${sizes} ${variants[variant]} ${className}`}>
       {children}
     </button>
   )
@@ -180,16 +182,18 @@ export function TextField({
   value,
   onChange,
   placeholder,
+  type = 'text',
   className = ''
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  type?: 'text' | 'email' | 'password'
   className?: string
 }) {
   return (
     <input
-      type="text"
+      type={type}
       value={value}
       placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)}
