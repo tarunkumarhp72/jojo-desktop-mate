@@ -53,12 +53,12 @@ export function AvatarPicker({
               className={`pm-focus group relative flex flex-col overflow-hidden rounded-lg border p-3 text-left transition ${
                 selected
                   ? 'border-mint-400/70 bg-mint-400/[0.07]'
-                  : 'border-white/[0.07] bg-black/20 hover:border-white/20 hover:bg-white/[0.04]'
+                  : 'border-white/[0.07] bg-carbon-850/40 hover:border-sand-500/30 hover:bg-white/[0.04]'
               }`}
             >
               <div className="relative h-48 w-full overflow-hidden rounded-md bg-carbon-950/60">
                 <AvatarStage state="idle" modelSource="bundled" avatarChoice={option.id} subtleMotion={false} />
-                <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/55 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-sand-300">
+                <span className="pointer-events-none absolute left-2 top-2 rounded bg-zinc-900/80 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
                   {option.tag}
                 </span>
                 {selected && (

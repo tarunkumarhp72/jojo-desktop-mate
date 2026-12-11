@@ -130,7 +130,7 @@ export function SettingsApp() {
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         <div className="hidden h-9 shrink-0 border-b border-white/[0.07] bg-carbon-950 sm:block" />
         <main className="pm-scroll flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-5xl px-6 pb-12 pt-5 sm:px-10 sm:pt-6 lg:px-14">
+          <div className="mx-auto w-full max-w-[1680px] px-5 pb-12 pt-5 sm:px-8 sm:pt-6 lg:px-12">
             {tab === 'overview' && <Overview data={data} settings={settings} notify={() => undefined} />}
             {tab === 'reminders' && <Reminders data={data} />}
             {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}
