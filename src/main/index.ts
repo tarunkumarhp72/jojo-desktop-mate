@@ -4,6 +4,7 @@ import { registerIpc } from './ipc'
 import { createTray } from './tray'
 import { createAvatarWindow, createSettingsWindow, getAvatarWindow, showAvatar } from './windows'
 import { engine } from './reminders'
+import { shiftService } from './shift'
 
 const hiddenLaunch = process.argv.includes('--hidden')
 
@@ -38,6 +39,7 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on('resume', () => {
       // Windows resuming from sleep should not immediately bombard the user.
       engine.pause(1)
+      if (getSettings().shiftMode === 'biometric') void shiftService.refresh()
     })
 
     app.on('activate', () => {
@@ -50,6 +52,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('before-quit', () => {
+    shiftService.stop()
     engine.stop()
   })
 

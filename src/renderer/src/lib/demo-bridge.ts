@@ -12,6 +12,7 @@ import type {
   ReminderAction,
   ReminderFire,
   ReminderId,
+  ShiftStatus,
   Stats
 } from '@shared/types'
 
@@ -36,6 +37,7 @@ export function createDemoBridge(): PixelmateApi {
   const statusListeners = new Set<Listener<EngineStatus>>()
   const statsListeners = new Set<Listener<Stats>>()
   const modelListeners = new Set<Listener<ModelInfo>>()
+  const shiftListeners = new Set<Listener<ShiftStatus>>()
   const playListeners = new Set<Listener<{ state: AvatarState; message?: string }>>()
   const motionListeners = new Set<Listener<AvatarMotion>>()
 
@@ -46,6 +48,21 @@ export function createDemoBridge(): PixelmateApi {
     const m = String(d.getMonth() + 1).padStart(2, '0')
     const day = String(d.getDate()).padStart(2, '0')
     return `${y}-${m}-${day}`
+  }
+
+  let demoShift: ShiftStatus = {
+    mode: settings.shiftMode,
+    connected: false,
+    employeeName: null,
+    employeeNumber: null,
+    departmentId: null,
+    email: null,
+    date: dayKey(new Date()),
+    punchInAt: null,
+    shiftEndAt: null,
+    phase: 'manual',
+    lastSyncedAt: null,
+    error: null
   }
 
   const buildStats = (): Stats => {
@@ -204,6 +221,47 @@ export function createDemoBridge(): PixelmateApi {
       onChange: (callback) => {
         statsListeners.add(callback)
         return () => statsListeners.delete(callback)
+      }
+    },
+    shift: {
+      status: async () => ({ ...demoShift, mode: settings.shiftMode }),
+      login: async (email) => {
+        const now = Date.now()
+        const start = now - 2 * 3600_000
+        demoShift = {
+          mode: 'biometric',
+          connected: true,
+          employeeName: 'Demo User',
+          employeeNumber: 'DEMO001',
+          departmentId: '1',
+          email,
+          date: dayKey(new Date()),
+          punchInAt: start,
+          shiftEndAt: start + (9 * 60 + 30) * 60_000,
+          phase: 'active',
+          lastSyncedAt: now,
+          error: null
+        }
+        settings.shiftMode = 'biometric'
+        settings.biometricEmail = email
+        settingsListeners.forEach((l) => l({ ...settings }))
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      logout: async () => {
+        settings.shiftMode = 'manual'
+        demoShift = { ...demoShift, mode: 'manual', connected: false, punchInAt: null, shiftEndAt: null, phase: 'manual' }
+        settingsListeners.forEach((l) => l({ ...settings }))
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      refresh: async () => {
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      onChange: (callback) => {
+        shiftListeners.add(callback)
+        return () => shiftListeners.delete(callback)
       }
     },
     window: {
