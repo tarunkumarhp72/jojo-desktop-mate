@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { AppSettings, ShiftStatus } from '@shared/types'
 import { Button, Card, Icon, TextField, cleanIpcError } from './ui'
 import type { DeskData } from './useDeskData'
@@ -11,10 +11,14 @@ function formatClock(ms: number): string {
 
 export function Link3tModal({
   data,
-  settings
+  settings,
+  manualOpen = false,
+  onManualClose
 }: {
   data: DeskData
   settings: AppSettings
+  manualOpen?: boolean
+  onManualClose?: () => void
 }) {
   const [step, setStep] = useState<Step>('name')
   const [keepOpen, setKeepOpen] = useState(false)
@@ -26,11 +30,22 @@ export function Link3tModal({
   const [error, setError] = useState<string | null>(null)
   const [linkedShift, setLinkedShift] = useState<ShiftStatus | null>(null)
 
+  useEffect(() => {
+    if (!manualOpen) return
+    setError(null)
+    setPassword('')
+    setStep('form')
+  }, [manualOpen])
+
   const needsSetup = data.shift !== null && !settings.biometricPromptDismissed && !data.shift.connected
-  if (!needsSetup && !keepOpen) return null
+  if (!needsSetup && !keepOpen && !manualOpen) return null
 
   const handleSkip = () => {
     setKeepOpen(false)
+    if (manualOpen) {
+      onManualClose?.()
+      return
+    }
     void data.updateSettings({ biometricPromptDismissed: true })
   }
 
@@ -65,6 +80,7 @@ export function Link3tModal({
 
   const handleDone = () => {
     setKeepOpen(false)
+    onManualClose?.()
   }
 
   return (
@@ -174,16 +190,18 @@ export function Link3tModal({
                   Enter your 3T work email and password to sync today&apos;s shift.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null)
-                  setStep('prompt')
-                }}
-                className="pm-focus rounded-md px-2 py-1 text-[length:var(--fs-hint)] text-sand-500 hover:bg-white/5 hover:text-sand-100"
-              >
-                Back
-              </button>
+              {!manualOpen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null)
+                    setStep('prompt')
+                  }}
+                  className="pm-focus rounded-md px-2 py-1 text-[length:var(--fs-hint)] text-sand-500 hover:bg-white/5 hover:text-sand-100"
+                >
+                  Back
+                </button>
+              ) : null}
             </div>
 
             <div className="mt-4 space-y-3">
@@ -224,7 +242,7 @@ export function Link3tModal({
 
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               <Button variant="ghost" size="md" onClick={handleSkip} disabled={busy}>
-                Skip
+                {manualOpen ? 'Cancel' : 'Skip'}
               </Button>
               <Button type="submit" variant="solid" size="md" disabled={busy || !email.trim() || !password}>
                 {busy ? 'Linking…' : 'Link account'}
