@@ -55,7 +55,7 @@ function ProfilePhoto({
   const showImage = Boolean(src) && imgState !== 'error'
 
   return (
-    <div className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[0.04] text-sand-300 ring-1 ring-inset ring-white/10">
+    <div className="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[0.04] text-sand-300 ring-1 ring-inset ring-white/10">
       {showShimmer ? (
         <div
           data-shimmer="profile"
@@ -74,7 +74,7 @@ function ProfilePhoto({
           }`}
         />
       ) : !loading ? (
-        <Icon name="person" className="h-5 w-5 text-sand-400" />
+        <Icon name="person" className="h-7 w-7 text-sand-400" />
       ) : null}
     </div>
   )
@@ -126,14 +126,14 @@ function ShiftCountdownCard({
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
-            <p className="mt-1 font-display text-[17px] font-semibold text-sand-100">Manual schedule</p>
+            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Manual schedule</p>
           </div>
           <Button variant="ghost" size="sm" onClick={onOpenGeneral}>
             Connect 3T
           </Button>
         </div>
-        <p className="mt-2 text-[11.5px] text-sand-500">
+        <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
           Link your 3T attendance in General to track your 9h 30m shift timer automatically.
         </p>
       </Card>
@@ -145,14 +145,14 @@ function ShiftCountdownCard({
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
-            <p className="mt-1 font-display text-[17px] font-semibold text-sand-100">Sign in required</p>
+            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Sign in required</p>
           </div>
           <Button variant="solid" size="sm" onClick={onOpenGeneral}>
             Sign in
           </Button>
         </div>
-        <p className="mt-2 text-[11.5px] text-sand-500">
+        <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
           Connect your 3T biometric account in General to fetch today&apos;s punch-in.
         </p>
       </Card>
@@ -164,8 +164,8 @@ function ShiftCountdownCard({
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
-            <p className="mt-1 font-display text-[17px] font-semibold text-sand-100">
+            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
               {shift.error ? 'Sync unavailable' : 'Waiting for punch-in'}
             </p>
           </div>
@@ -173,7 +173,7 @@ function ShiftCountdownCard({
             {syncing ? 'Syncing…' : 'Sync'}
           </Button>
         </div>
-        <p className="mt-2 text-[11.5px] text-sand-500">
+        <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
           {shift.error ? shift.error : `No punch-in yet for ${shift.date}. Starts 9h 30m window on first punch.`}
         </p>
       </Card>
@@ -187,9 +187,9 @@ function ShiftCountdownCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-sand-500">Shift remaining</p>
+            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift remaining</p>
             <span
-              className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              className="rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
               style={
                 ended
                   ? { backgroundColor: '#f59e0b22', color: '#d97706' }
@@ -199,7 +199,7 @@ function ShiftCountdownCard({
               {ended ? 'Shift ended' : 'Active'}
             </span>
           </div>
-          <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
+          <p className="mt-1 font-display text-[24px] min-[1200px]:text-[26px] font-semibold tabular-nums leading-none text-sand-100">
             {formatHms(remainingMs)}
           </p>
         </div>
@@ -218,7 +218,7 @@ function ShiftCountdownCard({
             }}
           />
         </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] tabular-nums text-sand-500">
+        <div className="mt-2 flex items-center justify-between text-[length:var(--fs-micro)] tabular-nums text-sand-500">
           <span>In {formatShiftTime(punchInAt)}</span>
           <span>{elapsedPct}%</span>
           <span>Out {formatShiftTime(shiftEndAt)}</span>
@@ -270,10 +270,10 @@ function CompletionDonut({
     <Card className="flex flex-col justify-between p-5 lg:col-span-2">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-[13.5px] font-semibold text-sand-100">Completion rate</h2>
-          <p className="mt-0.5 text-[11.5px] text-sand-500">Today&apos;s reminder response split</p>
+          <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Completion rate</h2>
+          <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">Today&apos;s reminder response split</p>
         </div>
-        <span className="text-[11px] tabular-nums text-sand-500">{totalAllTime} all time</span>
+        <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">{totalAllTime} all time</span>
       </div>
 
       <div className="my-5 flex items-center justify-between gap-5">
@@ -326,7 +326,7 @@ function CompletionDonut({
               key={slice.key}
               onMouseEnter={() => setHovered(slice.key)}
               onMouseLeave={() => setHovered(null)}
-              className="flex cursor-default items-center justify-between gap-2 text-[12px] transition-opacity"
+              className="flex cursor-default items-center justify-between gap-2 text-[length:var(--fs-body)] transition-opacity"
               style={{ opacity: hovered && hovered !== slice.key ? 0.55 : 1 }}
             >
               <span className="flex items-center gap-2 text-sand-300">
@@ -341,16 +341,16 @@ function CompletionDonut({
 
       <div className="grid grid-cols-3 border-t border-white/[0.07] pt-3.5 text-center">
         <div>
-          <p className="text-[15px] font-semibold tabular-nums text-sand-100">{completed}</p>
-          <p className="mt-0.5 text-[9.5px] font-medium uppercase tracking-wider text-sand-500">Done</p>
+          <p className="text-[length:var(--fs-lead)] font-semibold tabular-nums text-sand-100">{completed}</p>
+          <p className="mt-0.5 text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Done</p>
         </div>
         <div>
-          <p className="text-[15px] font-semibold tabular-nums text-sand-100">{snoozed}</p>
-          <p className="mt-0.5 text-[9.5px] font-medium uppercase tracking-wider text-sand-500">Snoozed</p>
+          <p className="text-[length:var(--fs-lead)] font-semibold tabular-nums text-sand-100">{snoozed}</p>
+          <p className="mt-0.5 text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Snoozed</p>
         </div>
         <div>
-          <p className="text-[15px] font-semibold tabular-nums text-sand-100">{dismissed}</p>
-          <p className="mt-0.5 text-[9.5px] font-medium uppercase tracking-wider text-sand-500">Dismissed</p>
+          <p className="text-[length:var(--fs-lead)] font-semibold tabular-nums text-sand-100">{dismissed}</p>
+          <p className="mt-0.5 text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Dismissed</p>
         </div>
       </div>
     </Card>
@@ -370,10 +370,10 @@ function HabitBarChart({
     <Card className="flex flex-col justify-between p-5 lg:col-span-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-[13.5px] font-semibold text-sand-100">Habit activity chart</h2>
-          <p className="mt-0.5 text-[11.5px] text-sand-500">Completed breaks across each habit today</p>
+          <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Habit activity chart</h2>
+          <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">Completed breaks across each habit today</p>
         </div>
-        <span className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium tabular-nums text-sand-300 ring-1 ring-inset ring-white/[0.07]">
+        <span className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[length:var(--fs-micro)] font-medium tabular-nums text-sand-300 ring-1 ring-inset ring-white/[0.07]">
           {totalToday} total
         </span>
       </div>
@@ -396,7 +396,7 @@ function HabitBarChart({
                 onMouseLeave={() => setHoveredId(null)}
                 className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
               >
-                <span className="text-[11px] font-medium tabular-nums text-sand-300">{item.count}</span>
+                <span className="text-[length:var(--fs-micro)] font-medium tabular-nums text-sand-300">{item.count}</span>
                 <div className="flex h-[84px] w-full max-w-[36px] items-end justify-center">
                   {pct > 0 ? (
                     <div
@@ -413,7 +413,7 @@ function HabitBarChart({
                     <div className="h-[3px] w-full rounded-full bg-white/10" />
                   )}
                 </div>
-                <span className="truncate text-[10.5px] text-sand-500">{item.shortLabel}</span>
+                <span className="truncate text-[length:var(--fs-micro)] text-sand-500">{item.shortLabel}</span>
               </div>
             )
           })}
@@ -426,7 +426,7 @@ function HabitBarChart({
             key={item.id}
             onMouseEnter={() => setHoveredId(item.id)}
             onMouseLeave={() => setHoveredId(null)}
-            className="flex items-center justify-between gap-2 text-[11.5px] transition-opacity"
+            className="flex items-center justify-between gap-2 text-[length:var(--fs-hint)] transition-opacity"
             style={{ opacity: hoveredId && hoveredId !== item.id ? 0.55 : 1 }}
           >
             <span className="flex min-w-0 items-center gap-2 text-sand-300">
@@ -466,14 +466,14 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
       <Card className="flex flex-col justify-between p-5 lg:col-span-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-[13.5px] font-semibold text-sand-100">7-day daily progress</h2>
-            <p className="mt-0.5 text-[11.5px] text-sand-500">
+            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">7-day daily progress</h2>
+            <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
               {focusedDay
                 ? `${focusedDay.label} (${focusedDay.day}): ${focusedDay.completed} done · ${focusedDay.snoozed} snoozed · ${focusedDay.dismissed} dismissed`
                 : 'Completed, snoozed and dismissed reminders over the last week'}
             </p>
           </div>
-          <span className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium tabular-nums text-sand-300 ring-1 ring-inset ring-white/[0.07]">
+          <span className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[length:var(--fs-micro)] font-medium tabular-nums text-sand-300 ring-1 ring-inset ring-white/[0.07]">
             {weekCompleted} done
           </span>
         </div>
@@ -494,7 +494,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
                 onMouseLeave={() => setHoveredDay(null)}
                 className="flex h-full flex-1 flex-col items-center justify-end gap-1.5"
               >
-                <span className="text-[10.5px] tabular-nums text-sand-300">{point.completed}</span>
+                <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-300">{point.completed}</span>
                 <div className="flex h-[76px] w-full max-w-[30px] flex-col justify-end overflow-hidden rounded-t-md">
                   {barH > 0 ? (
                     <>
@@ -507,7 +507,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
                   )}
                 </div>
                 <span
-                  className={`text-[10.5px] ${
+                  className={`text-[length:var(--fs-micro)] ${
                     isToday ? 'font-semibold text-sand-100' : 'text-sand-500'
                   }`}
                 >
@@ -518,7 +518,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
           })}
         </div>
 
-        <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-white/[0.07] pt-3 text-[11.5px]">
+        <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-white/[0.07] pt-3 text-[length:var(--fs-hint)]">
           <div>
             <span className="text-sand-500">Daily avg</span>
             <p className="mt-0.5 font-semibold tabular-nums text-sand-100">{dailyAvg} breaks</p>
@@ -531,7 +531,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
           </div>
           <div>
             <span className="text-sand-500">Legend</span>
-            <p className="mt-0.5 flex items-center gap-2 text-[10.5px] text-sand-300">
+            <p className="mt-0.5 flex items-center gap-2 text-[length:var(--fs-micro)] text-sand-300">
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#3b82f6]" />Done</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b]" />Later</span>
               <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#f43f5e]" />Skip</span>
@@ -543,14 +543,14 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
       <Card className="flex flex-col justify-between p-5 lg:col-span-2">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-[13.5px] font-semibold text-sand-100">Today&apos;s rhythm</h2>
-            <p className="mt-0.5 text-[11.5px] text-sand-500">
+            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Today&apos;s rhythm</h2>
+            <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
               {hoveredHour !== null
                 ? `${TIME_BUCKETS[hoveredHour]} window: ${hourlyToday[hoveredHour]} completed`
                 : 'Completed breaks by 3-hour window'}
             </p>
           </div>
-          <span className="text-[11px] tabular-nums text-sand-500">
+          <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
             {hasTodayActivity ? `Peak ${TIME_BUCKETS[peakIdx]}` : 'No data yet'}
           </span>
         </div>
@@ -566,7 +566,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
                 onMouseLeave={() => setHoveredHour(null)}
                 className="flex h-full flex-1 flex-col items-center justify-end gap-1.5"
               >
-                <span className="text-[10px] tabular-nums text-sand-300">{count > 0 ? count : ''}</span>
+                <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-300">{count > 0 ? count : ''}</span>
                 <div className="flex h-[76px] w-full items-end justify-center">
                   {pct > 0 ? (
                     <div
@@ -585,7 +585,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
                     />
                   )}
                 </div>
-                <span className={`text-[10px] ${isNow ? 'font-semibold text-sand-100' : 'text-sand-500'}`}>
+                <span className={`text-[length:var(--fs-micro)] ${isNow ? 'font-semibold text-sand-100' : 'text-sand-500'}`}>
                   {TIME_BUCKETS[idx]}
                 </span>
               </div>
@@ -593,7 +593,7 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
           })}
         </div>
 
-        <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.07] pt-3 text-[11.5px]">
+        <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.07] pt-3 text-[length:var(--fs-hint)]">
           <span className="text-sand-500">Current window</span>
           <span className="font-semibold text-sand-100">{TIME_BUCKETS[currentBucket]} · {hourlyToday[currentBucket]} done</span>
         </div>
@@ -681,16 +681,16 @@ export function Overview({
   return (
     <>
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-        <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 lg:col-span-7">
-          <div className="flex min-w-0 items-center gap-3.5">
+        <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 lg:col-span-7">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <ProfilePhoto
               src={shift?.connected ? shift.profileImage : null}
               alt={shift?.employeeName ?? 'User profile'}
               loading={shift === null}
             />
-            <div className="min-w-0">
+            <div className="min-w-0 pl-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate text-[14.5px] font-semibold text-sand-100">
+                <p className="truncate text-[length:var(--fs-lead)] font-semibold text-sand-100">
                   {shift === null
                     ? 'Loading profile…'
                     : shift.connected
@@ -699,14 +699,14 @@ export function Overview({
                 </p>
                 {paused ? (
                   <span
-                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    className="rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
                     style={{ backgroundColor: '#f59e0b22', color: '#d97706' }}
                   >
                     Paused
                   </span>
                 ) : null}
               </div>
-              <p className="mt-0.5 truncate text-[12px] text-sand-500">
+              <p className="mt-1 truncate text-[length:var(--fs-body)] text-sand-500">
                 {shift === null
                   ? 'Fetching your account details'
                   : shift.connected
@@ -753,15 +753,15 @@ export function Overview({
               >
                 <Icon name={kpi.icon} className="h-3.5 w-3.5" />
               </span>
-              <span className="text-[12px] font-medium text-sand-300">{kpi.label}</span>
+              <span className="text-[length:var(--fs-body)] font-medium text-sand-300">{kpi.label}</span>
             </div>
-            <p className="mt-3 text-[26px] font-semibold leading-none tabular-nums text-sand-100">
+            <p className="mt-3 text-[26px] min-[1200px]:text-[28px] font-semibold leading-none tabular-nums text-sand-100">
               {kpi.value}
               {kpi.suffix ? (
-                <span className="ml-1.5 text-[11.5px] font-normal text-sand-500">{kpi.suffix}</span>
+                <span className="ml-1.5 text-[length:var(--fs-hint)] font-normal text-sand-500">{kpi.suffix}</span>
               ) : null}
             </p>
-            <p className="mt-1.5 text-[11px] text-sand-500">{kpi.note}</p>
+            <p className="mt-1.5 text-[length:var(--fs-micro)] text-sand-500">{kpi.note}</p>
           </Card>
         ))}
       </div>
@@ -782,14 +782,14 @@ export function Overview({
         <Card className="p-5 lg:col-span-2">
           <div className="flex items-baseline justify-between gap-2">
             <div>
-              <h2 className="text-[13.5px] font-semibold text-sand-100">Upcoming schedule</h2>
-              <p className="mt-0.5 text-[11.5px] text-sand-500">Next reminder triggers</p>
+              <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Upcoming schedule</h2>
+              <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">Next reminder triggers</p>
             </div>
-            <span className="text-[11px] text-sand-500">{upcomingQueue.length} active</span>
+            <span className="text-[length:var(--fs-micro)] text-sand-500">{upcomingQueue.length} active</span>
           </div>
 
           {upcomingQueue.length === 0 ? (
-            <p className="mt-4 text-[12px] text-sand-500">All reminders are off.</p>
+            <p className="mt-4 text-[length:var(--fs-body)] text-sand-500">All reminders are off.</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {upcomingQueue.slice(0, 6).map((item) => {
@@ -799,7 +799,7 @@ export function Overview({
                     key={item.id}
                     className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2"
                   >
-                    <span className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-sand-200">
+                    <span className="flex min-w-0 items-center gap-2 text-[length:var(--fs-body)] font-medium text-sand-200">
                       <span
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: item.accent || '#38bdf8' }}
@@ -807,13 +807,13 @@ export function Overview({
                       <span className="truncate">{item.label}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2.5">
-                      <span className="text-[11px] tabular-nums text-sand-500">
+                      <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
                         {paused ? 'paused' : mins !== null ? `in ${mins}m` : `${item.intervalMinutes}m`}
                       </span>
                       <button
                         type="button"
                         onClick={() => data.play(item.animation)}
-                        className="pm-focus rounded bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-sand-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-sand-100"
+                        className="pm-focus rounded bg-white/[0.05] px-2 py-0.5 text-[length:var(--fs-micro)] font-medium text-sand-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-sand-100"
                       >
                         Test
                       </button>
@@ -826,8 +826,8 @@ export function Overview({
         </Card>
 
         <Card className="p-5 lg:col-span-3">
-          <h2 className="text-[13.5px] font-semibold text-sand-100">Animation lab</h2>
-          <p className="mt-0.5 text-[11.5px] text-sand-500">
+          <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Animation lab</h2>
+          <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
             Preview any of the ten desktop companion states.
           </p>
           <div className="mt-3.5 flex flex-wrap gap-2">
@@ -836,14 +836,14 @@ export function Overview({
                 key={animation.state}
                 type="button"
                 onClick={() => data.play(animation.state)}
-                className="pm-focus inline-flex items-center gap-1.5 rounded-lg bg-white/[0.03] px-3 py-2 text-[11.5px] font-medium text-sand-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.07] hover:text-sand-100"
+                className="pm-focus inline-flex items-center gap-1.5 rounded-lg bg-white/[0.03] px-3 py-2 text-[length:var(--fs-hint)] font-medium text-sand-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.07] hover:text-sand-100"
               >
                 <Icon name={animation.icon} className="h-3.5 w-3.5 shrink-0 text-sand-500" />
                 <span>{animation.label}</span>
               </button>
             ))}
           </div>
-          <p className="mt-4 text-[11px] leading-relaxed text-sand-500">
+          <p className="mt-4 text-[length:var(--fs-micro)] leading-relaxed text-sand-500">
             The default intervals (45 min, 20-20-20 for eyes) are common workplace suggestions, not medical advice.
           </p>
         </Card>
