@@ -119,7 +119,7 @@ export function createAvatarWindow(): BrowserWindow {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: settings.alwaysOnTop,
-    title: 'jojo-desktop-mate',
+    title: 'jojo',
     // Keep the window out of Alt+Tab on Windows while still allowing focus.
     type: process.platform === 'win32' ? 'toolbar' : undefined
   })
@@ -140,7 +140,7 @@ export function createAvatarWindow(): BrowserWindow {
     }
   })
 
-  // jojo-desktop-mate is a temporary reminder companion: stay hidden until a reminder
+  // jojo is a temporary reminder companion: stay hidden until a reminder
   // (or an explicit user preview / tray action) asks it to appear.
   avatarWindow.once('ready-to-show', () => {
     setIgnoreMouse(true)
@@ -189,7 +189,7 @@ export function createSettingsWindow(): BrowserWindow {
       height: 36
     },
     autoHideMenuBar: true,
-    title: 'jojo-desktop-mate',
+    title: 'jojo',
     icon: iconPath(),
     show: false
   })

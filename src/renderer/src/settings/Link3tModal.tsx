@@ -3,7 +3,7 @@ import type { AppSettings, ShiftStatus } from '@shared/types'
 import { Button, Card, Icon, TextField, cleanIpcError } from './ui'
 import type { DeskData } from './useDeskData'
 
-type Step = 'prompt' | 'form' | 'success'
+type Step = 'name' | 'prompt' | 'form' | 'success'
 
 function formatClock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -16,8 +16,9 @@ export function Link3tModal({
   data: DeskData
   settings: AppSettings
 }) {
-  const [step, setStep] = useState<Step>('prompt')
+  const [step, setStep] = useState<Step>('name')
   const [keepOpen, setKeepOpen] = useState(false)
+  const [buddyName, setBuddyName] = useState(settings.companionName || 'jojo')
   const [email, setEmail] = useState(settings.biometricEmail || '')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -30,6 +31,14 @@ export function Link3tModal({
   const handleSkip = () => {
     setKeepOpen(false)
     void data.updateSettings({ biometricPromptDismissed: true })
+  }
+
+  const handleSaveName = async (event: FormEvent) => {
+    event.preventDefault()
+    const clean = buddyName.trim() || 'jojo'
+    await data.updateSettings({ companionName: clean })
+    setBuddyName(clean)
+    setStep('prompt')
   }
 
   const handleSubmit = async (event: FormEvent) => {
@@ -58,30 +67,74 @@ export function Link3tModal({
       className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="link-3t-title"
+      aria-labelledby="onboarding-modal-title"
     >
       <Card className="w-full max-w-[440px] p-6 shadow-2xl">
-        {step === 'prompt' ? (
-          <div>
+        {step === 'name' ? (
+          <form onSubmit={(e) => void handleSaveName(e)}>
             <div className="flex items-start gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-sand-100 ring-1 ring-inset ring-white/10">
-                <Icon name="bell" />
+                <Icon name="person" />
               </div>
               <div>
-                <h2 id="link-3t-title" className="font-display text-[17px] font-semibold text-sand-100">
-                  Link with 3T
+                <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
+                  Name your desktop buddy
                 </h2>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-sand-500">
-                  Connect your 3T attendance account so jojo-desktop-mate starts reminders on your first daily biometric punch-in and tracks your 9h 30m shift countdown automatically.
+                  Choose a name for your 3D desk companion. You can change it anytime in Avatar settings.
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-[11.5px] text-sand-300 ring-1 ring-inset ring-white/10">
-              Each user signs in with their own credentials — encrypted locally on this computer.
+            <div className="mt-4">
+              <label className="mb-1.5 block text-[11.5px] font-medium text-sand-200">
+                Buddy name
+              </label>
+              <TextField
+                autoFocus
+                value={buddyName}
+                onChange={setBuddyName}
+                placeholder="jojo"
+              />
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              <Button variant="ghost" size="md" onClick={handleSkip}>
+                Skip setup
+              </Button>
+              <Button type="submit" variant="solid" size="md" disabled={!buddyName.trim()}>
+                Continue
+              </Button>
+            </div>
+          </form>
+        ) : null}
+
+        {step === 'prompt' ? (
+          <div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-sand-100 ring-1 ring-inset ring-white/10">
+                  <Icon name="bell" />
+                </div>
+                <div>
+                  <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
+                    Link with 3T
+                  </h2>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-sand-500">
+                    Connect your 3T attendance account so jojo starts reminders on your first daily biometric punch-in and tracks your 9h 30m shift countdown automatically.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep('name')}
+                className="pm-focus shrink-0 rounded-md px-2 py-1 text-[11.5px] text-sand-500 hover:bg-white/5 hover:text-sand-100"
+              >
+                Back
+              </button>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
               <Button variant="ghost" size="md" onClick={handleSkip}>
                 Skip for now
               </Button>
@@ -96,7 +149,7 @@ export function Link3tModal({
           <form onSubmit={(e) => void handleSubmit(e)}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="link-3t-title" className="font-display text-[17px] font-semibold text-sand-100">
+                <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
                   Sign in to 3T
                 </h2>
                 <p className="mt-1 text-[12px] text-sand-500">
@@ -172,7 +225,7 @@ export function Link3tModal({
                 <Icon name="check" />
               </div>
               <div>
-                <h2 id="link-3t-title" className="font-display text-[17px] font-semibold text-sand-100">
+                <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
                   3T account linked
                 </h2>
                 <p className="mt-1 text-[12.5px] text-sand-500">

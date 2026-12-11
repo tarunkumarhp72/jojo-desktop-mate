@@ -61,7 +61,7 @@ function useGltf(
     }
 
     run().catch((cause: unknown) => {
-      console.error('[jojo-desktop-mate] character model failed to load, using procedural human:', cause)
+      console.error('[jojo] character model failed to load, using procedural human:', cause)
       if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause))
     })
 

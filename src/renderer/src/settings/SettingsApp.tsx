@@ -81,7 +81,7 @@ export function SettingsApp() {
         <div className="flex items-center gap-2.5 px-1 md:px-2">
           <BrandMark />
           <div className="hidden sm:block">
-            <p className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-sand-100">jojo-desktop-mate</p>
+            <p className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-sand-100">jojo</p>
             <p className="text-[10.5px] text-sand-500">Desk break reminders</p>
           </div>
         </div>

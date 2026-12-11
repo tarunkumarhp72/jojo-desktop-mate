@@ -349,7 +349,7 @@ export function General({
       <Card className="mt-4 p-5">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-[13px] font-semibold text-sand-100">jojo-desktop-mate</h2>
+            <h2 className="text-[13px] font-semibold text-sand-100">jojo</h2>
             <p className="mt-1 text-[11.5px] text-sand-500">Version {data.version}</p>
           </div>
           <div className="flex gap-2">
@@ -357,7 +357,7 @@ export function General({
               Reload windows
             </Button>
             <Button variant="danger" size="sm" onClick={() => bridge.app.quit()}>
-              Quit jojo-desktop-mate
+              Quit jojo
             </Button>
           </div>
         </div>

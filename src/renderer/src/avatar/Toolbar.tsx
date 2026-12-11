@@ -70,7 +70,7 @@ export function Toolbar({ settings, visible, onHoverChange, onTogglePin, onToggl
         <div className="pm-glass flex items-center gap-0.5 rounded-full px-1 py-1">
           <button
             type="button"
-            title="jojo-desktop-mate settings"
+            title="jojo settings"
             aria-label="Open settings"
             onClick={() => bridge.app.openSettings()}
             className="pm-focus grid h-7 w-7 place-items-center rounded-full text-sand-300 transition hover:bg-white/10 hover:text-sand-100"
