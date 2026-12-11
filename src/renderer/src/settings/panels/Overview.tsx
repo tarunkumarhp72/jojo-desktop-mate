@@ -199,7 +199,7 @@ function ShiftCountdownCard({
               {ended ? 'Shift ended' : 'Active'}
             </span>
           </div>
-          <p className="mt-1 font-display text-[24px] min-[1200px]:text-[26px] font-semibold tabular-nums leading-none text-sand-100">
+          <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
             {formatHms(remainingMs)}
           </p>
         </div>
@@ -755,7 +755,7 @@ export function Overview({
               </span>
               <span className="text-[length:var(--fs-body)] font-medium text-sand-300">{kpi.label}</span>
             </div>
-            <p className="mt-3 text-[26px] min-[1200px]:text-[28px] font-semibold leading-none tabular-nums text-sand-100">
+            <p className="mt-3 text-[26px] font-semibold leading-none tabular-nums text-sand-100">
               {kpi.value}
               {kpi.suffix ? (
                 <span className="ml-1.5 text-[length:var(--fs-hint)] font-normal text-sand-500">{kpi.suffix}</span>
