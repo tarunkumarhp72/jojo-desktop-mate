@@ -224,14 +224,34 @@ async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   return parsed
 }
 
+const PASSWORD_SALT_SUFFIX = '$%^IgrdFGh(&^R!@#$T+LjUG'
+
+export function encrypt3tPassword(plain: string): string {
+  if (plain.startsWith('H&6d') && plain.endsWith('#wD') && plain.includes('-')) return plain
+  const b64 = Buffer.from(`${plain}${PASSWORD_SALT_SUFFIX}`, 'utf8').toString('base64')
+  const reversed = `0${b64}`.split('').reverse().join('')
+  const pattern = [4, 5, 6]
+  const chunks: string[] = []
+  let i = 0
+  let p = 0
+  while (i < reversed.length) {
+    const size = pattern[p % pattern.length]
+    chunks.push(reversed.slice(i, i + size))
+    i += size
+    p += 1
+  }
+  return `H&6d${chunks.join('-')}#wD`
+}
+
 async function apiLogin(email: string, password: string): Promise<string> {
+  const encryptedPassword = encrypt3tPassword(password)
   const data = await fetchJson<LoginResponse>(`${API_BASE}/api/Account/Login`, {
     method: 'POST',
     headers: {
       ...baseHeaders(),
       'content-type': 'application/json; charset=utf-8'
     },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ email, password: encryptedPassword })
   })
   const token = data.model?.token
   if (!token) {
