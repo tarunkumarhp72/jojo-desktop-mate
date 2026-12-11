@@ -12,6 +12,7 @@ import type {
   ReminderAction,
   ReminderFire,
   ReminderId,
+  ShiftStatus,
   SizePreset,
   Stats
 } from '@shared/types'
@@ -58,6 +59,13 @@ const api: PixelmateApi = {
   stats: {
     get: () => ipcRenderer.invoke(IPC.statsGet),
     onChange: subscribe<Stats>(IPC.statsChanged)
+  },
+  shift: {
+    status: () => ipcRenderer.invoke(IPC.shiftStatus),
+    login: (email, password) => ipcRenderer.invoke(IPC.shiftLogin, { email, password }),
+    logout: () => ipcRenderer.invoke(IPC.shiftLogout),
+    refresh: () => ipcRenderer.invoke(IPC.shiftRefresh),
+    onChange: subscribe<ShiftStatus>(IPC.shiftChanged)
   },
   window: {
     setIgnoreMouse: (ignore: boolean) => ipcRenderer.send(IPC.windowIgnoreMouse, ignore),
