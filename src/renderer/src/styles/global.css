@@ -261,6 +261,28 @@ html[data-theme='light'] .pm-shimmer {
   background-size: 200% 100%;
 }
 
+.pm-settings-root {
+  --fs-micro: 11px;
+  --fs-hint: 12.5px;
+  --fs-body: 13px;
+  --fs-title: 14px;
+  --fs-lead: 15px;
+  --fs-modal: 18px;
+  --fs-page: 21px;
+}
+
+@media (min-width: 1200px) {
+  .pm-settings-root {
+    --fs-micro: 12.5px;
+    --fs-hint: 13.5px;
+    --fs-body: 14.5px;
+    --fs-title: 15.5px;
+    --fs-lead: 16.5px;
+    --fs-modal: 19px;
+    --fs-page: 22px;
+  }
+}
+
 .animate-bubble-in {
   animation: pm-bubble-in 260ms cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
 }

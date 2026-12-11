@@ -65,7 +65,7 @@ function ReminderForm({
     <Card className="p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+          <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
             Task title
           </label>
           <TextField
@@ -75,7 +75,7 @@ function ReminderForm({
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+          <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
             Short description
           </label>
           <TextField
@@ -88,13 +88,13 @@ function ReminderForm({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+          <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
             Avatar animation
           </label>
           <select
             value={form.animation}
             onChange={(e) => setForm((f) => ({ ...f, animation: e.target.value as AvatarState }))}
-            className="pm-focus w-full rounded-lg bg-white/[0.04] px-3 py-2 text-[12.5px] text-sand-100 ring-1 ring-inset ring-white/[0.07]"
+            className="pm-focus w-full rounded-lg bg-white/[0.04] px-3 py-2 text-[length:var(--fs-body)] text-sand-100 ring-1 ring-inset ring-white/[0.07]"
           >
             {ANIMATION_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value} className="bg-carbon-900 text-sand-100">
@@ -105,7 +105,7 @@ function ReminderForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+          <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
             Interval
           </label>
           <NumberField
@@ -118,7 +118,7 @@ function ReminderForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+          <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
             Duration
           </label>
           <NumberField
@@ -132,7 +132,7 @@ function ReminderForm({
       </div>
 
       <div className="mt-3">
-        <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+        <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
           Companion message
         </label>
         <TextField
@@ -144,7 +144,7 @@ function ReminderForm({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-[11.5px] font-medium text-sand-500">Accent</span>
+          <span className="text-[length:var(--fs-hint)] font-medium text-sand-500">Accent</span>
           <div className="flex gap-1.5">
             {ACCENTS.map((color) => (
               <button
@@ -262,14 +262,14 @@ export function Reminders({ data }: { data: DeskData }) {
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[13.5px] font-semibold text-sand-100">{reminder.label}</h2>
+                        <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">{reminder.label}</h2>
                         {isCustom && (
-                          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10.5px] font-medium text-sand-300">
+                          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[length:var(--fs-micro)] font-medium text-sand-300">
                             Custom
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11.5px] text-sand-500">{reminder.blurb}</p>
+                      <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">{reminder.blurb}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="ghost" size="sm" onClick={() => setEditingId(reminder.id)}>
@@ -291,7 +291,7 @@ export function Reminders({ data }: { data: DeskData }) {
                   <div className="mt-3.5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
                     <div>
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="text-[11.5px] font-medium text-sand-500">
+                        <span className="text-[length:var(--fs-hint)] font-medium text-sand-500">
                           Every
                         </span>
                         <div className="flex gap-1">
@@ -300,7 +300,7 @@ export function Reminders({ data }: { data: DeskData }) {
                               key={preset.value}
                               type="button"
                               onClick={() => data.updateReminder(reminder.id, { intervalMinutes: preset.value })}
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                              className={`rounded px-1.5 py-0.5 text-[length:var(--fs-micro)] font-medium transition ${
                                 reminder.intervalMinutes === preset.value
                                   ? 'bg-mint-400/15 text-mint-200'
                                   : 'text-sand-500 hover:text-sand-200'
@@ -339,7 +339,7 @@ export function Reminders({ data }: { data: DeskData }) {
 
                   <div className="mt-3 flex items-center gap-2">
                     <div className="flex-1">
-                      <label className="mb-1 block text-[11.5px] font-medium text-sand-500">
+                      <label className="mb-1 block text-[length:var(--fs-hint)] font-medium text-sand-500">
                         What I say
                       </label>
                       <TextField
