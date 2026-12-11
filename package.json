@@ -1,9 +1,9 @@
 {
-  "name": "jojo-desktop-mate",
+  "name": "jojo",
   "version": "1.0.0",
-  "description": "jojo-desktop-mate - Your Personal 3D Health Companion",
+  "description": "jojo - Your Personal 3D Health Companion",
   "main": "./out/main/index.js",
-  "author": "jojo-desktop-mate",
+  "author": "jojo",
   "license": "MIT",
   "private": true,
   "scripts": {
