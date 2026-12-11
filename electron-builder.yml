@@ -1,6 +1,6 @@
-appId: com.jojo-desktop-mate.app
-productName: jojo-desktop-mate
-copyright: Copyright © 2026 jojo-desktop-mate
+appId: com.jojo.app
+productName: jojo
+copyright: Copyright © 2026 jojo
 
 directories:
   buildResources: resources
@@ -34,5 +34,5 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: jojo-desktop-mate
+  shortcutName: jojo
   runAfterFinish: true

@@ -64,7 +64,7 @@ export function AvatarPanel({
           <div className="mt-3">
             <TextField
               value={settings.companionName}
-              placeholder="jojo-desktop-mate"
+              placeholder="jojo"
               onChange={(companionName) => void data.updateSettings({ companionName })}
             />
           </div>
@@ -161,7 +161,7 @@ export function AvatarPanel({
           <div>
             <h2 className="text-[13px] font-semibold text-sand-100">3D model</h2>
             <p className="mt-1 text-[11.5px] text-sand-500">
-              Drop in any humanoid GLB and jojo-desktop-mate will retarget it to the built-in animation set.
+              Drop in any humanoid GLB and jojo will retarget it to the built-in animation set.
             </p>
           </div>
           <span className="rounded-md bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-mint-300">

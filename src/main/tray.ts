@@ -37,7 +37,7 @@ export function refreshTray(): void {
 
   const menu = Menu.buildFromTemplate([
     {
-      label: avatar?.isVisible() ? 'Hide jojo-desktop-mate' : 'Show jojo-desktop-mate',
+      label: avatar?.isVisible() ? 'Hide jojo' : 'Show jojo',
       click: () => {
         if (!getAvatarWindow()) createAvatarWindow()
         else toggleAvatar()
@@ -107,12 +107,12 @@ export function refreshTray(): void {
     },
     { type: 'separator' },
     { label: 'Settings…', click: () => createSettingsWindow() },
-    { label: 'Quit jojo-desktop-mate', click: () => app.quit() }
+    { label: 'Quit jojo', click: () => app.quit() }
   ])
 
   tray.setContextMenu(menu)
   tray.setToolTip(
-    settings.pausedUntil ? 'jojo-desktop-mate (paused)' : `jojo-desktop-mate — ${settings.companionName}`
+    settings.pausedUntil ? 'jojo (paused)' : `jojo — ${settings.companionName}`
   )
 }
 

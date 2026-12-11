@@ -17,8 +17,8 @@ if (!app.requestSingleInstanceLock()) {
     else createAvatarWindow()
   })
 
-  app.setName('jojo-desktop-mate')
-  app.setAppUserModelId('com.jojo-desktop-mate.app')
+  app.setName('jojo')
+  app.setAppUserModelId('com.jojo.app')
 
   app.whenReady().then(() => {
     initDb()
@@ -59,6 +59,6 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   process.on('uncaughtException', (error) => {
-    console.error('[jojo-desktop-mate] uncaught exception', error)
+    console.error('[jojo] uncaught exception', error)
   })
 }

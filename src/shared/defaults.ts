@@ -80,7 +80,7 @@ export const DEFAULT_REMINDERS: Reminder[] = [
 ]
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  companionName: 'jojo-desktop-mate',
+  companionName: 'jojo',
   sizePreset: 'medium',
   corner: 'bottom-right',
   position: null,
