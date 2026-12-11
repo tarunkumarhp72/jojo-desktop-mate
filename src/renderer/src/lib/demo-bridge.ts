@@ -56,10 +56,15 @@ export function createDemoBridge(): PixelmateApi {
     employeeName: null,
     employeeNumber: null,
     departmentId: null,
+    designation: null,
+    departmentName: null,
+    profileImage: null,
     email: null,
     date: dayKey(new Date()),
     punchInAt: null,
     shiftEndAt: null,
+    todayPunches: [],
+    monthlyShifts: [],
     phase: 'manual',
     lastSyncedAt: null,
     error: null
@@ -228,16 +233,65 @@ export function createDemoBridge(): PixelmateApi {
       login: async (email) => {
         const now = Date.now()
         const start = now - 2 * 3600_000
+        const today = dayKey(new Date())
+        const yday = new Date(now - 86_400_000)
+        const d2 = new Date(now - 2 * 86_400_000)
+        const demoAvatar =
+          "data:image/svg+xml;utf8," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0ea5e9"/><circle cx="32" cy="24" r="11" fill="#f8fafc"/><path d="M14 54c3-10 12-15 18-15s15 5 18 15" fill="#f8fafc"/></svg>'
+          )
+        const todayPunches = [
+          { direction: 'in', authTime: '09:38:36' },
+          { direction: 'out', authTime: '11:02:14' },
+          { direction: 'in', authTime: '11:18:05' }
+        ]
         demoShift = {
           mode: 'biometric',
           connected: true,
           employeeName: 'Demo User',
           employeeNumber: 'DEMO001',
           departmentId: '1',
+          designation: 'Software Engineer',
+          departmentName: 'Product',
+          profileImage: demoAvatar,
           email,
-          date: dayKey(new Date()),
+          date: today,
           punchInAt: start,
           shiftEndAt: start + (9 * 60 + 30) * 60_000,
+          todayPunches,
+          monthlyShifts: [
+            {
+              date: today,
+              inTime: '09:38:36',
+              outTime: null,
+              shiftEndTime: '19:08:36',
+              duration: 2.1,
+              punches: todayPunches
+            },
+            {
+              date: dayKey(yday),
+              inTime: '10:15:10',
+              outTime: '19:52:40',
+              shiftEndTime: '19:45:10',
+              duration: 9.37,
+              punches: [
+                { direction: 'in', authTime: '10:15:10' },
+                { direction: 'out', authTime: '19:52:40' }
+              ]
+            },
+            {
+              date: dayKey(d2),
+              inTime: '09:50:00',
+              outTime: '19:30:12',
+              shiftEndTime: '19:20:00',
+              duration: 9.40,
+              punches: [
+                { direction: 'in', authTime: '09:50:00' },
+                { direction: 'out', authTime: '19:30:12' }
+              ]
+            }
+          ],
           phase: 'active',
           lastSyncedAt: now,
           error: null
@@ -251,7 +305,19 @@ export function createDemoBridge(): PixelmateApi {
       },
       logout: async () => {
         settings.shiftMode = 'manual'
-        demoShift = { ...demoShift, mode: 'manual', connected: false, punchInAt: null, shiftEndAt: null, phase: 'manual' }
+        demoShift = {
+          ...demoShift,
+          mode: 'manual',
+          connected: false,
+          designation: null,
+          departmentName: null,
+          profileImage: null,
+          punchInAt: null,
+          shiftEndAt: null,
+          todayPunches: [],
+          monthlyShifts: [],
+          phase: 'manual'
+        }
         settingsListeners.forEach((l) => l({ ...settings }))
         shiftListeners.forEach((l) => l(demoShift))
         return demoShift
