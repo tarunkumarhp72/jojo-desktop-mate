@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { AppSettings, ShiftScheduleMode, ThemeMode } from '@shared/types'
 import { bridge } from '../../lib/bridge'
-import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle } from '../ui'
+import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
 
 function formatShiftClock(ms: number): string {
@@ -33,8 +33,7 @@ export function General({
       await data.loginShift(emailInput, passwordInput)
       setPasswordInput('')
     } catch (err) {
-      const raw = err instanceof Error ? err.message : String(err)
-      setAuthError(raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''))
+      setAuthError(cleanIpcError(err))
     } finally {
       setAuthBusy(false)
     }

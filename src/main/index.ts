@@ -28,10 +28,12 @@ if (!app.requestSingleInstanceLock()) {
 
     createAvatarWindow()
     if (!hiddenLaunch) {
-      // First run deserves a proper welcome; afterwards stay out of the way.
+      // First run (or first launch before 3T linking is decided) opens Settings automatically.
+      const settings = getSettings()
       const seen = readRuntime('hasSeenSettings', false)
-      if (!seen) {
-        writeRuntime('hasSeenSettings', true)
+      const needs3tPrompt = !settings.biometricPromptDismissed && !shiftService.status(settings).connected
+      if (!seen || needs3tPrompt) {
+        if (!seen) writeRuntime('hasSeenSettings', true)
         createSettingsWindow()
       }
     }
