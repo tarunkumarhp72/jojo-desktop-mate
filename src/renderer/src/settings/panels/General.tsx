@@ -240,50 +240,59 @@ export function General({
                 ) : null}
 
                 {shift.monthlyShifts.length > 0 ? (
-                  <div className="rounded-xl bg-white/[0.02] ring-1 ring-inset ring-white/10">
+                  <div className="overflow-hidden rounded-xl bg-white/[0.02] ring-1 ring-inset ring-white/10">
                     <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
                       <p className="text-[11.5px] font-medium text-sand-200">All shifts this month</p>
                       <span className="text-[10.5px] tabular-nums text-sand-500">
                         {shift.monthlyShifts.length} {shift.monthlyShifts.length === 1 ? 'day' : 'days'}
                       </span>
                     </div>
-                    <div className="pm-scroll max-h-[240px] divide-y divide-white/[0.06] overflow-y-auto">
-                      {shift.monthlyShifts.map((row) => {
-                        const isToday = row.date === shift.date
-                        return (
-                          <div
-                            key={row.date}
-                            className="grid grid-cols-2 gap-x-3 gap-y-1 px-3.5 py-2.5 text-[11.5px] sm:grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] sm:items-center"
-                          >
-                            <div className="flex items-center gap-2 font-medium text-sand-100">
-                              <span>{formatShiftDate(row.date)}</span>
-                              {isToday ? (
-                                <span
-                                  className="rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                  style={{ backgroundColor: '#38bdf822', color: '#0284c7' }}
-                                >
-                                  Today
-                                </span>
-                              ) : null}
+                    <div className="pm-scroll max-h-[260px] overflow-y-auto">
+                      <div className="sticky top-0 z-10 hidden grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] items-center gap-x-3 border-b border-white/[0.07] bg-carbon-900 px-3.5 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-sand-500 sm:grid">
+                        <span>Date</span>
+                        <span>In</span>
+                        <span>Out</span>
+                        <span>Shift end</span>
+                        <span className="text-right">Duration</span>
+                      </div>
+                      <div className="divide-y divide-white/[0.06]">
+                        {shift.monthlyShifts.map((row) => {
+                          const isToday = row.date === shift.date
+                          return (
+                            <div
+                              key={row.date}
+                              className="grid grid-cols-2 gap-x-3 gap-y-1 px-3.5 py-2.5 text-[11.5px] sm:grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] sm:items-center"
+                            >
+                              <div className="flex items-center gap-2 font-medium text-sand-100">
+                                <span>{formatShiftDate(row.date)}</span>
+                                {isToday ? (
+                                  <span
+                                    className="rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
+                                    style={{ backgroundColor: '#38bdf822', color: '#0284c7' }}
+                                  >
+                                    Today
+                                  </span>
+                                ) : null}
+                              </div>
+                              <span className="tabular-nums text-sand-300">
+                                <span className="text-sand-500 sm:hidden">In: </span>
+                                {formatTimeString(row.inTime)}
+                              </span>
+                              <span className="tabular-nums text-sand-300">
+                                <span className="text-sand-500 sm:hidden">Out: </span>
+                                {row.outTime ? formatTimeString(row.outTime) : isToday ? 'Active' : '—'}
+                              </span>
+                              <span className="tabular-nums text-sand-500">
+                                <span className="sm:hidden">Shift end: </span>
+                                {row.shiftEndTime ? formatTimeString(row.shiftEndTime) : '—'}
+                              </span>
+                              <span className="text-right font-medium tabular-nums text-sand-200">
+                                {formatDurationHm(row.duration)}
+                              </span>
                             </div>
-                            <span className="tabular-nums text-sand-300">
-                              <span className="text-sand-500 sm:hidden">In: </span>
-                              {formatTimeString(row.inTime)}
-                            </span>
-                            <span className="tabular-nums text-sand-300">
-                              <span className="text-sand-500 sm:hidden">Out: </span>
-                              {row.outTime ? formatTimeString(row.outTime) : isToday ? 'Active' : '—'}
-                            </span>
-                            <span className="tabular-nums text-sand-500">
-                              <span className="sm:hidden">Shift end: </span>
-                              {row.shiftEndTime ? `End ${formatTimeString(row.shiftEndTime)}` : '—'}
-                            </span>
-                            <span className="text-right font-medium tabular-nums text-sand-200">
-                              {formatDurationHm(row.duration)}
-                            </span>
-                          </div>
-                        )
-                      })}
+                          )
+                        })}
+                      </div>
                     </div>
                   </div>
                 ) : null}
