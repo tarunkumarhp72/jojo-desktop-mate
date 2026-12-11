@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { app, safeStorage } from 'electron'
-import type { AppSettings, ShiftPhase, ShiftStatus } from '@shared/types'
+import type { AppSettings, DailyShiftRecord, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
 import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
 
 const API_BASE = 'https://3tapi.csgroupdevhub.com'
@@ -24,12 +24,17 @@ interface StoredShiftAuth {
   employeeName?: string
   employeeNumber?: string
   departmentId?: string
+  designation?: string
+  departmentName?: string
+  profileImage?: string
 }
 
 interface StoredShiftCache {
   date: string
   punchInAt: number | null
   shiftEndAt: number | null
+  todayPunches?: ShiftPunch[]
+  monthlyShifts?: DailyShiftRecord[]
   lastSyncedAt: number | null
 }
 
@@ -47,6 +52,9 @@ interface UserDetailsResponse {
       email?: string
       employeeNumber?: string
       departmentId?: string | number
+      departmentName?: string
+      designation?: string
+      profileImage?: string
     }
   }
 }
@@ -60,6 +68,7 @@ interface AttendanceDetail {
   attendanceDate?: string
   inTime?: string
   outTime?: string
+  duration?: number
   punchRecords?: PunchRecord[]
 }
 
@@ -99,6 +108,30 @@ function parseIsoLocalTime(isoStr: string): number | null {
   return parseLocalDateTime(m[1], m[2])
 }
 
+function isoTimePart(isoStr: string | undefined): string | null {
+  if (typeof isoStr !== 'string') return null
+  const m = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})/.exec(isoStr.trim())
+  return m ? m[1] : null
+}
+
+function formatEpochHms(ms: number): string {
+  const d = new Date(ms)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  return `${hh}:${mm}:${ss}`
+}
+
+function normalizePunches(records: PunchRecord[] | undefined): ShiftPunch[] {
+  return (records ?? [])
+    .filter((p) => typeof p.authTime === 'string' && p.authTime.trim().length > 0)
+    .map((p) => ({
+      direction: (p.direction ?? '').trim().toLowerCase() || 'in',
+      authTime: p.authTime!.trim()
+    }))
+    .sort((a, b) => a.authTime.localeCompare(b.authTime))
+}
+
 export function extractFirstPunchIn(
   attendanceDetails: AttendanceDetail[] | undefined,
   dateKey: string
@@ -109,10 +142,9 @@ export function extractFirstPunchIn(
   )
   if (!dayRecord) return null
 
-  const inPunches = (dayRecord.punchRecords ?? [])
-    .filter((p) => p.direction?.toLowerCase() === 'in' && typeof p.authTime === 'string' && p.authTime.trim().length > 0)
-    .map((p) => p.authTime!.trim())
-    .sort((a, b) => a.localeCompare(b))
+  const inPunches = normalizePunches(dayRecord.punchRecords)
+    .filter((p) => p.direction === 'in')
+    .map((p) => p.authTime)
 
   let punchInAt: number | null = null
   if (inPunches.length > 0) {
@@ -127,6 +159,41 @@ export function extractFirstPunchIn(
     punchInAt,
     shiftEndAt: punchInAt + SHIFT_DURATION_MS
   }
+}
+
+export function extractShiftHistory(
+  attendanceDetails: AttendanceDetail[] | undefined,
+  dateKey: string
+): { todayPunches: ShiftPunch[]; monthlyShifts: DailyShiftRecord[] } {
+  if (!attendanceDetails?.length) return { todayPunches: [], monthlyShifts: [] }
+
+  const monthlyShifts: DailyShiftRecord[] = []
+  for (const item of attendanceDetails) {
+    if (typeof item.attendanceDate !== 'string' || item.attendanceDate.length < 10) continue
+    const dayDate = item.attendanceDate.slice(0, 10)
+    const punches = normalizePunches(item.punchRecords)
+    const firstInTime = punches.find((p) => p.direction === 'in')?.authTime ?? isoTimePart(item.inTime)
+    const lastPunch = punches[punches.length - 1]
+    const lastOutFromRecords = [...punches].reverse().find((p) => p.direction === 'out')?.authTime ?? null
+    const outTime =
+      lastPunch?.direction === 'in' ? null : (lastOutFromRecords ?? isoTimePart(item.outTime))
+
+    const firstInMs = firstInTime ? parseLocalDateTime(dayDate, firstInTime) : null
+    const shiftEndTime = firstInMs !== null ? formatEpochHms(firstInMs + SHIFT_DURATION_MS) : null
+
+    monthlyShifts.push({
+      date: dayDate,
+      inTime: firstInTime,
+      outTime,
+      shiftEndTime,
+      duration: typeof item.duration === 'number' && Number.isFinite(item.duration) ? item.duration : null,
+      punches
+    })
+  }
+
+  monthlyShifts.sort((a, b) => b.date.localeCompare(a.date))
+  const todayPunches = monthlyShifts.find((s) => s.date === dateKey)?.punches ?? []
+  return { todayPunches, monthlyShifts }
 }
 
 function encryptSecret(plain: string): Pick<StoredShiftAuth, 'passwordEnc' | 'passwordPlain'> {
@@ -265,6 +332,9 @@ async function apiGetUserDetails(token: string): Promise<{
   employeeName: string
   employeeNumber: string
   departmentId: string
+  designation: string | null
+  departmentName: string | null
+  profileImage: string | null
   email: string
 }> {
   const data = await fetchJson<UserDetailsResponse>(`${API_BASE}/api/UserProfile/GetUserDetails`, {
@@ -280,6 +350,9 @@ async function apiGetUserDetails(token: string): Promise<{
     employeeName: fullName || p.email || p.employeeNumber,
     employeeNumber: String(p.employeeNumber),
     departmentId: String(p.departmentId),
+    designation: p.designation?.trim() || null,
+    departmentName: p.departmentName?.trim() || null,
+    profileImage: p.profileImage?.trim() || null,
     email: p.email ?? ''
   }
 }
@@ -357,10 +430,15 @@ export class ShiftService extends EventEmitter {
       employeeName: auth?.employeeName ?? null,
       employeeNumber: auth?.employeeNumber ?? null,
       departmentId: auth?.departmentId ?? null,
+      designation: auth?.designation ?? null,
+      departmentName: auth?.departmentName ?? null,
+      profileImage: auth?.profileImage ?? null,
       email: auth?.email ?? (settings.biometricEmail || null),
       date: today,
       punchInAt,
       shiftEndAt,
+      todayPunches: sameDay ? (cache?.todayPunches ?? []) : [],
+      monthlyShifts: cache?.monthlyShifts ?? [],
       phase,
       lastSyncedAt: cache?.lastSyncedAt ?? null,
       error: this.lastError
@@ -388,7 +466,10 @@ export class ShiftService extends EventEmitter {
       token,
       employeeName: profile.employeeName,
       employeeNumber: profile.employeeNumber,
-      departmentId: profile.departmentId
+      departmentId: profile.departmentId,
+      designation: profile.designation ?? undefined,
+      departmentName: profile.departmentName ?? undefined,
+      profileImage: profile.profileImage ?? undefined
     }
     writeRuntime(RUNTIME_AUTH_KEY, auth)
     this.lastError = null
@@ -399,7 +480,7 @@ export class ShiftService extends EventEmitter {
       biometricPromptDismissed: true
     })
 
-    return this.refresh()
+    return this.refresh(true)
   }
 
   logout(): ShiftStatus {
@@ -412,16 +493,16 @@ export class ShiftService extends EventEmitter {
     return next
   }
 
-  async refresh(): Promise<ShiftStatus> {
+  async refresh(skipProfile = false): Promise<ShiftStatus> {
     if (this.syncing) return this.syncing
-    this.syncing = this.doRefresh().finally(() => {
+    this.syncing = this.doRefresh(skipProfile).finally(() => {
       this.syncing = null
       this.scheduleNextPoll()
     })
     return this.syncing
   }
 
-  private async doRefresh(): Promise<ShiftStatus> {
+  private async doRefresh(skipProfile = false): Promise<ShiftStatus> {
     let auth = this.readAuth()
     if (!auth) {
       this.lastError = null
@@ -454,13 +535,16 @@ export class ShiftService extends EventEmitter {
         }
       }
 
-      if (!auth.employeeNumber || !auth.departmentId) {
+      if (!skipProfile || !auth.employeeNumber || !auth.departmentId) {
         const profile = await fetchWithRetry((t) => apiGetUserDetails(t))
         auth = {
           ...auth,
           employeeName: profile.employeeName,
           employeeNumber: profile.employeeNumber,
-          departmentId: profile.departmentId
+          departmentId: profile.departmentId,
+          designation: profile.designation ?? undefined,
+          departmentName: profile.departmentName ?? undefined,
+          profileImage: profile.profileImage ?? undefined
         }
         writeRuntime(RUNTIME_AUTH_KEY, auth)
       }
@@ -471,11 +555,14 @@ export class ShiftService extends EventEmitter {
         apiGetBiometric(t, auth!.employeeNumber!, auth!.departmentId!, now.getMonth() + 1, now.getFullYear())
       )
       const shift = extractFirstPunchIn(details, today)
+      const history = extractShiftHistory(details, today)
 
       const cache: StoredShiftCache = {
         date: today,
         punchInAt: shift?.punchInAt ?? null,
         shiftEndAt: shift?.shiftEndAt ?? null,
+        todayPunches: history.todayPunches,
+        monthlyShifts: history.monthlyShifts,
         lastSyncedAt: Date.now()
       }
       writeRuntime(RUNTIME_CACHE_KEY, cache)

@@ -73,13 +73,15 @@ function SceneContents({
   modelSource,
   subtle,
   walkingDirection,
-  avatarChoice
+  avatarChoice,
+  onReady
 }: {
   state: AvatarState
   modelSource: AppSettings['modelSource']
   subtle: boolean
   walkingDirection: 'left' | 'right'
   avatarChoice: AppSettings['avatarChoice']
+  onReady?: () => void
 }) {
   return (
     <>
@@ -89,7 +91,7 @@ function SceneContents({
       <group position={[0, 0, 0]}>
         <CharacterFacing state={state} direction={walkingDirection}>
           <Suspense fallback={<ProceduralHuman state={state} />}>
-            <Character state={state} modelSource={modelSource} avatarChoice={avatarChoice} />
+            <Character state={state} modelSource={modelSource} avatarChoice={avatarChoice} onReady={onReady} />
           </Suspense>
         </CharacterFacing>
       </group>
@@ -122,9 +124,17 @@ export interface AvatarStageProps {
   subtleMotion?: boolean
   walkingDirection?: 'left' | 'right'
   avatarChoice?: AppSettings['avatarChoice']
+  onReady?: () => void
 }
 
-export function AvatarStage({ state, modelSource, subtleMotion = true, walkingDirection = 'right', avatarChoice = 'girl' }: AvatarStageProps) {
+export function AvatarStage({
+  state,
+  modelSource,
+  subtleMotion = true,
+  walkingDirection = 'right',
+  avatarChoice = 'girl',
+  onReady
+}: AvatarStageProps) {
   return (
     <Canvas
       dpr={[1, 2]}
@@ -139,7 +149,14 @@ export function AvatarStage({ state, modelSource, subtleMotion = true, walkingDi
       }}
       style={{ pointerEvents: 'none' }}
     >
-      <SceneContents state={state} modelSource={modelSource} subtle={subtleMotion} walkingDirection={walkingDirection} avatarChoice={avatarChoice} />
+      <SceneContents
+        state={state}
+        modelSource={modelSource}
+        subtle={subtleMotion}
+        walkingDirection={walkingDirection}
+        avatarChoice={avatarChoice}
+        onReady={onReady}
+      />
     </Canvas>
   )
 }

@@ -139,12 +139,29 @@ export interface ModelInfo {
   error?: string
 }
 
+export interface ShiftPunch {
+  direction: 'in' | 'out' | string
+  authTime: string
+}
+
+export interface DailyShiftRecord {
+  date: string
+  inTime: string | null
+  outTime: string | null
+  shiftEndTime: string | null
+  duration: number | null
+  punches: ShiftPunch[]
+}
+
 export interface ShiftStatus {
   mode: ShiftScheduleMode
   connected: boolean
   employeeName: string | null
   employeeNumber: string | null
   departmentId: string | null
+  designation: string | null
+  departmentName: string | null
+  profileImage: string | null
   email: string | null
   /** Local YYYY-MM-DD date string used for today's attendance lookup. */
   date: string
@@ -152,6 +169,8 @@ export interface ShiftStatus {
   punchInAt: number | null
   /** Epoch ms of shift end (punchInAt + 9h 30m). */
   shiftEndAt: number | null
+  todayPunches: ShiftPunch[]
+  monthlyShifts: DailyShiftRecord[]
   phase: ShiftPhase
   lastSyncedAt: number | null
   error: string | null
