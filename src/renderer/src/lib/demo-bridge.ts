@@ -288,7 +288,7 @@ export function createDemoBridge(): PixelmateApi {
       }
     },
     data: {
-      location: async () => '%APPDATA%/jojo-desktop-mate/pixelmate.db (demo)',
+      location: async () => '%APPDATA%/jojo/pixelmate.db (demo)',
       clearHistory: async () => {
         events.length = 0
         emitStats()

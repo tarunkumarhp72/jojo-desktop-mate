@@ -1,4 +1,4 @@
-# jojo-desktop-mate
+# jojo
 
 A lightweight 3D desktop health companion for Windows. It stays hidden while you work, walks onto the screen when it is time for a short break, and walks back off once you are done.
 
