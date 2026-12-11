@@ -36,24 +36,48 @@ function useNow(interval = 20_000): number {
   return now
 }
 
-function nextReminderText(data: DeskData, now: number): string {
-  if (data.status?.pausedUntil && data.status.pausedUntil > now) {
-    const minutes = Math.max(1, Math.round((data.status.pausedUntil - now) / 60_000))
-    return `Paused for ${minutes} more min`
-  }
-  const shift = data.shift
-  if (shift?.mode === 'biometric') {
-    if (shift.phase === 'unconfigured') return 'Connect 3T for shift schedule'
-    if (shift.phase === 'waiting_punch') return "Waiting for today's punch-in"
-    if (shift.phase === 'ended') return 'Shift complete for today'
-    if (shift.phase === 'error') return '3T sync unavailable'
-  }
-  const entries = Object.entries(data.status?.nextFireAt ?? {}) as [ReminderId, number][]
-  if (entries.length === 0) return 'No reminders enabled'
-  const [, at] = entries.sort((a, b) => a[1] - b[1])[0]
-  const minutes = Math.max(0, Math.round((at - now) / 60_000))
-  if (minutes <= 0) return 'Any moment now'
-  return `Next nudge in ${minutes} min`
+function ProfilePhoto({
+  src,
+  alt,
+  loading
+}: {
+  src: string | null
+  alt: string
+  loading: boolean
+}) {
+  const [imgState, setImgState] = useState<'loading' | 'loaded' | 'error'>(src ? 'loading' : 'error')
+
+  useEffect(() => {
+    setImgState(src ? 'loading' : 'error')
+  }, [src])
+
+  const showShimmer = loading || (Boolean(src) && imgState === 'loading')
+  const showImage = Boolean(src) && imgState !== 'error'
+
+  return (
+    <div className="relative grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[0.04] text-sand-300 ring-1 ring-inset ring-white/10">
+      {showShimmer ? (
+        <div
+          data-shimmer="profile"
+          className="pm-shimmer absolute inset-0 z-10 rounded-xl"
+          aria-hidden="true"
+        />
+      ) : null}
+      {showImage ? (
+        <img
+          src={src!}
+          alt={alt}
+          onLoad={() => setImgState('loaded')}
+          onError={() => setImgState('error')}
+          className={`h-full w-full object-cover transition-opacity duration-300 ${
+            imgState === 'loaded' ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      ) : !loading ? (
+        <Icon name="person" className="h-5 w-5 text-sand-400" />
+      ) : null}
+    </div>
+  )
 }
 
 function formatHms(ms: number): string {
@@ -580,7 +604,6 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
 
 export function Overview({
   data,
-  settings,
   onOpenGeneral
 }: {
   data: DeskData
@@ -593,10 +616,14 @@ export function Overview({
   const today = data.stats?.today ?? { completed: 0, snoozed: 0, dismissed: 0 }
   const total = data.stats?.total ?? { completed: 0, snoozed: 0, dismissed: 0 }
   const perReminder = data.stats?.perReminder ?? ({} as Record<ReminderId, number>)
-  const enabledCount = data.reminders.filter((r) => r.enabled).length
   const totalAllTime = total.completed + total.snoozed + total.dismissed
   const weekly = data.stats?.weekly ?? []
   const hourlyToday = data.stats?.hourlyToday ?? Array.from({ length: 8 }, () => 0)
+  const shift = data.shift
+  const roleLine =
+    [shift?.designation, shift?.departmentName].filter(Boolean).join(' · ') ||
+    shift?.employeeNumber ||
+    '3T attendance linked'
 
   const habitItems = data.reminders.map((r) => ({
     id: r.id,
@@ -655,20 +682,36 @@ export function Overview({
     <>
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
         <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 lg:col-span-7">
-          <div className="flex items-center gap-3.5">
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/[0.04] text-sand-200 ring-1 ring-inset ring-white/10">
-              <Icon name="person" />
-            </div>
-            <div>
-              <p className="text-[14px] font-semibold text-sand-100">{nextReminderText(data, now)}</p>
-              <p className="mt-0.5 text-[11.5px] text-sand-500">
-                {paused
-                  ? 'Reminders are on hold.'
-                  : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
-                    ? 'Waiting for first biometric punch-in.'
-                    : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
-                      ? '9h 30m shift window finished today.'
-                      : `${settings.companionName} · ${enabledCount} of ${data.reminders.length} habits enabled`}
+          <div className="flex min-w-0 items-center gap-3.5">
+            <ProfilePhoto
+              src={shift?.connected ? shift.profileImage : null}
+              alt={shift?.employeeName ?? 'User profile'}
+              loading={shift === null}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-[14.5px] font-semibold text-sand-100">
+                  {shift === null
+                    ? 'Loading profile…'
+                    : shift.connected
+                      ? (shift.employeeName ?? shift.email ?? '3T User')
+                      : 'Not linked with 3T'}
+                </p>
+                {paused ? (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    style={{ backgroundColor: '#f59e0b22', color: '#d97706' }}
+                  >
+                    Paused
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-0.5 truncate text-[12px] text-sand-500">
+                {shift === null
+                  ? 'Fetching your account details'
+                  : shift.connected
+                    ? roleLine
+                    : 'Connect 3T in General to show your photo and role.'}
               </p>
             </div>
           </div>
@@ -742,7 +785,7 @@ export function Overview({
               <h2 className="text-[13.5px] font-semibold text-sand-100">Upcoming schedule</h2>
               <p className="mt-0.5 text-[11.5px] text-sand-500">Next reminder triggers</p>
             </div>
-            <span className="text-[11px] text-sand-500">{enabledCount} active</span>
+            <span className="text-[11px] text-sand-500">{upcomingQueue.length} active</span>
           </div>
 
           {upcomingQueue.length === 0 ? (

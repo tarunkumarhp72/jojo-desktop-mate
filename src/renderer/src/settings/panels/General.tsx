@@ -8,6 +8,28 @@ function formatShiftClock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
+function formatTimeString(hms: string | null): string {
+  if (!hms) return '—'
+  const m = /^(\d{1,2}):(\d{2})/.exec(hms.trim())
+  if (!m) return hms
+  const d = new Date()
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0)
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+function formatShiftDate(dateStr: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr)
+  if (!m) return dateStr
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return d.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short' })
+}
+
+function formatDurationHm(duration: number | null): string {
+  if (duration === null || !Number.isFinite(duration)) return '—'
+  const [hStr, mStr] = duration.toFixed(2).split('.')
+  return `${Number(hStr)}h ${mStr}m`
+}
+
 export function General({
   data,
   settings
@@ -182,6 +204,89 @@ export function General({
                     <p className="mt-2 text-[11px] text-red-500">Sync error: {shift.error}</p>
                   ) : null}
                 </div>
+
+                {shift.todayPunches.length > 0 ? (
+                  <div className="rounded-xl bg-white/[0.02] px-3.5 py-3 ring-1 ring-inset ring-white/10">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11.5px] font-medium text-sand-200">Today&apos;s punches</p>
+                      <span className="text-[10.5px] tabular-nums text-sand-500">
+                        {shift.todayPunches.length} {shift.todayPunches.length === 1 ? 'punch' : 'punches'}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {shift.todayPunches.map((punch, idx) => {
+                        const isIn = punch.direction === 'in'
+                        return (
+                          <span
+                            key={`${punch.direction}-${punch.authTime}-${idx}`}
+                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium tabular-nums ring-1 ring-inset ring-white/10"
+                          >
+                            <span
+                              className="rounded px-1 py-0.2 text-[9.5px] font-semibold uppercase"
+                              style={
+                                isIn
+                                  ? { backgroundColor: '#34d39922', color: '#10b981' }
+                                  : { backgroundColor: '#f59e0b22', color: '#d97706' }
+                              }
+                            >
+                              {isIn ? 'IN' : 'OUT'}
+                            </span>
+                            <span className="text-sand-200">{formatTimeString(punch.authTime)}</span>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {shift.monthlyShifts.length > 0 ? (
+                  <div className="rounded-xl bg-white/[0.02] ring-1 ring-inset ring-white/10">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
+                      <p className="text-[11.5px] font-medium text-sand-200">All shifts this month</p>
+                      <span className="text-[10.5px] tabular-nums text-sand-500">
+                        {shift.monthlyShifts.length} {shift.monthlyShifts.length === 1 ? 'day' : 'days'}
+                      </span>
+                    </div>
+                    <div className="pm-scroll max-h-[240px] divide-y divide-white/[0.06] overflow-y-auto">
+                      {shift.monthlyShifts.map((row) => {
+                        const isToday = row.date === shift.date
+                        return (
+                          <div
+                            key={row.date}
+                            className="grid grid-cols-2 gap-x-3 gap-y-1 px-3.5 py-2.5 text-[11.5px] sm:grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] sm:items-center"
+                          >
+                            <div className="flex items-center gap-2 font-medium text-sand-100">
+                              <span>{formatShiftDate(row.date)}</span>
+                              {isToday ? (
+                                <span
+                                  className="rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
+                                  style={{ backgroundColor: '#38bdf822', color: '#0284c7' }}
+                                >
+                                  Today
+                                </span>
+                              ) : null}
+                            </div>
+                            <span className="tabular-nums text-sand-300">
+                              <span className="text-sand-500 sm:hidden">In: </span>
+                              {formatTimeString(row.inTime)}
+                            </span>
+                            <span className="tabular-nums text-sand-300">
+                              <span className="text-sand-500 sm:hidden">Out: </span>
+                              {row.outTime ? formatTimeString(row.outTime) : isToday ? 'Active' : '—'}
+                            </span>
+                            <span className="tabular-nums text-sand-500">
+                              <span className="sm:hidden">Shift end: </span>
+                              {row.shiftEndTime ? `End ${formatTimeString(row.shiftEndTime)}` : '—'}
+                            </span>
+                            <span className="text-right font-medium tabular-nums text-sand-200">
+                              {formatDurationHm(row.duration)}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <form onSubmit={(e) => void handleLogin(e)} className="space-y-3">
