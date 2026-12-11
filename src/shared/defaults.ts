@@ -100,7 +100,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   avatarChoice: 'remy',
   theme: 'system',
   shiftMode: 'manual',
-  biometricEmail: ''
+  biometricEmail: '',
+  biometricPromptDismissed: false
 }
 
 export const SIZE_PRESETS = {
