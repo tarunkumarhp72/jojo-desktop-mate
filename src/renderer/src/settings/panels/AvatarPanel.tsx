@@ -59,8 +59,8 @@ export function AvatarPanel({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
-          <h2 className="text-[13px] font-semibold text-sand-100">Name</h2>
-          <p className="mt-1 text-[11.5px] text-sand-500">The name shown on the speech bubble.</p>
+          <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Name</h2>
+          <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">The name shown on the speech bubble.</p>
           <div className="mt-3">
             <TextField
               value={settings.companionName}
@@ -69,7 +69,7 @@ export function AvatarPanel({
             />
           </div>
           <div className="mt-4 rounded-lg bg-white/[0.03] p-3">
-            <p className="text-[11.5px] leading-relaxed text-sand-500">
+            <p className="text-[length:var(--fs-hint)] leading-relaxed text-sand-500">
               Tip: drag the avatar anywhere on screen with the mouse. The position is remembered
               between launches.
             </p>
@@ -159,20 +159,20 @@ export function AvatarPanel({
       <Card className="mt-4 p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-[13px] font-semibold text-sand-100">3D model</h2>
-            <p className="mt-1 text-[11.5px] text-sand-500">
+            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">3D model</h2>
+            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
               Drop in any humanoid GLB and jojo will retarget it to the built-in animation set.
             </p>
           </div>
-          <span className="rounded-md bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-mint-300">
+          <span className="rounded-md bg-mint-400/10 px-2.5 py-1 text-[length:var(--fs-micro)] font-semibold uppercase tracking-wider text-mint-300">
             {model?.source ?? 'procedural'}
           </span>
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] px-3.5 py-3">
           <div className="min-w-0">
-            <p className="truncate text-[12.5px] font-medium text-sand-100">{model?.name ?? '—'}</p>
-            <p className="mt-0.5 text-[11px] text-sand-500">
+            <p className="truncate text-[length:var(--fs-body)] font-medium text-sand-100">{model?.name ?? '—'}</p>
+            <p className="mt-0.5 text-[length:var(--fs-micro)] text-sand-500">
               {model?.error
                 ? model.error
                 : model?.source === 'procedural'
@@ -193,10 +193,10 @@ export function AvatarPanel({
           </div>
         </div>
 
-        <div className="mt-3 grid gap-2 text-[11px] leading-relaxed text-sand-500">
+        <div className="mt-3 grid gap-2 text-[length:var(--fs-micro)] leading-relaxed text-sand-500">
           <p>
             <span className="font-semibold text-sand-300">Bundled</span> expects a file at{' '}
-            <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[10.5px] text-sand-200">
+            <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[length:var(--fs-micro)] text-sand-200">
               src/renderer/public/models/character.glb
             </code>
             . Any Mixamo / Ready Player Me humanoid works; it is scaled to 1.78 m automatically.

@@ -82,10 +82,10 @@ export function Link3tModal({
                 <Icon name="person" />
               </div>
               <div>
-                <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
+                <h2 id="onboarding-modal-title" className="font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
                   Name your desktop buddy
                 </h2>
-                <p className="mt-1 text-[12.5px] leading-relaxed text-sand-500">
+                <p className="mt-1 text-[length:var(--fs-body)] leading-relaxed text-sand-500">
                   Choose a name for your 3D desk companion. You can change it anytime in Avatar settings.
                 </p>
               </div>
@@ -93,7 +93,7 @@ export function Link3tModal({
 
             <div className="mt-4 space-y-2.5">
               <div>
-                <label className="mb-1.5 block text-[11.5px] font-medium text-sand-200">
+                <label className="mb-1.5 block text-[length:var(--fs-hint)] font-medium text-sand-200">
                   Buddy name
                 </label>
                 <TextField
@@ -109,7 +109,7 @@ export function Link3tModal({
               {nameError ? (
                 <div
                   role="alert"
-                  className="rounded-lg bg-red-500/10 px-3 py-2 text-[12px] text-red-500 ring-1 ring-inset ring-red-500/25"
+                  className="rounded-lg bg-red-500/10 px-3 py-2 text-[length:var(--fs-hint)] text-red-500 ring-1 ring-inset ring-red-500/25"
                 >
                   {nameError}
                 </div>
@@ -135,10 +135,10 @@ export function Link3tModal({
                   <Icon name="bell" />
                 </div>
                 <div>
-                  <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
+                  <h2 id="onboarding-modal-title" className="font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
                     Link with 3T
                   </h2>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-sand-500">
+                  <p className="mt-1 text-[length:var(--fs-body)] leading-relaxed text-sand-500">
                     Connect your 3T attendance account so jojo starts reminders on your first daily biometric punch-in and tracks your 9h 30m shift countdown automatically.
                   </p>
                 </div>
@@ -146,7 +146,7 @@ export function Link3tModal({
               <button
                 type="button"
                 onClick={() => setStep('name')}
-                className="pm-focus shrink-0 rounded-md px-2 py-1 text-[11.5px] text-sand-500 hover:bg-white/5 hover:text-sand-100"
+                className="pm-focus shrink-0 rounded-md px-2 py-1 text-[length:var(--fs-hint)] text-sand-500 hover:bg-white/5 hover:text-sand-100"
               >
                 Back
               </button>
@@ -167,10 +167,10 @@ export function Link3tModal({
           <form onSubmit={(e) => void handleSubmit(e)}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
+                <h2 id="onboarding-modal-title" className="font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
                   Sign in to 3T
                 </h2>
-                <p className="mt-1 text-[12px] text-sand-500">
+                <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
                   Enter your 3T work email and password to sync today&apos;s shift.
                 </p>
               </div>
@@ -180,7 +180,7 @@ export function Link3tModal({
                   setError(null)
                   setStep('prompt')
                 }}
-                className="pm-focus rounded-md px-2 py-1 text-[11.5px] text-sand-500 hover:bg-white/5 hover:text-sand-100"
+                className="pm-focus rounded-md px-2 py-1 text-[length:var(--fs-hint)] text-sand-500 hover:bg-white/5 hover:text-sand-100"
               >
                 Back
               </button>
@@ -188,7 +188,7 @@ export function Link3tModal({
 
             <div className="mt-4 space-y-3">
               <div>
-                <label className="mb-1.5 block text-[11.5px] font-medium text-sand-200">
+                <label className="mb-1.5 block text-[length:var(--fs-hint)] font-medium text-sand-200">
                   Username / Work email
                 </label>
                 <TextField
@@ -201,7 +201,7 @@ export function Link3tModal({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[11.5px] font-medium text-sand-200">
+                <label className="mb-1.5 block text-[length:var(--fs-hint)] font-medium text-sand-200">
                   Password
                 </label>
                 <TextField
@@ -215,7 +215,7 @@ export function Link3tModal({
               {error ? (
                 <div
                   role="alert"
-                  className="rounded-lg bg-red-500/10 px-3 py-2 text-[12px] text-red-500 ring-1 ring-inset ring-red-500/25"
+                  className="rounded-lg bg-red-500/10 px-3 py-2 text-[length:var(--fs-hint)] text-red-500 ring-1 ring-inset ring-red-500/25"
                 >
                   {error}
                 </div>
@@ -243,10 +243,10 @@ export function Link3tModal({
                 <Icon name="check" />
               </div>
               <div>
-                <h2 id="onboarding-modal-title" className="font-display text-[17px] font-semibold text-sand-100">
+                <h2 id="onboarding-modal-title" className="font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
                   3T account linked
                 </h2>
-                <p className="mt-1 text-[12.5px] text-sand-500">
+                <p className="mt-1 text-[length:var(--fs-body)] text-sand-500">
                   Signed in as{' '}
                   <strong className="font-medium text-sand-100">
                     {linkedShift?.employeeName ?? linkedShift?.email}
@@ -256,7 +256,7 @@ export function Link3tModal({
               </div>
             </div>
 
-            <div className="mt-4 rounded-xl bg-white/[0.03] px-3.5 py-3 text-[12px] ring-1 ring-inset ring-white/10">
+            <div className="mt-4 rounded-xl bg-white/[0.03] px-3.5 py-3 text-[length:var(--fs-hint)] ring-1 ring-inset ring-white/10">
               {linkedShift?.punchInAt && linkedShift?.shiftEndAt ? (
                 <p className="text-sand-200">
                   Today&apos;s punch-in: <strong>{formatClock(linkedShift.punchInAt)}</strong> · Shift ends at{' '}
