@@ -175,8 +175,41 @@ class ApiHttpError extends Error {
   }
 }
 
+export function extractApiError(parsed: unknown, httpStatus?: number): string {
+  if (parsed && typeof parsed === 'object') {
+    const obj = parsed as Record<string, unknown>
+    if (Array.isArray(obj.message) && obj.message.length > 0) {
+      const joined = obj.message.map((m) => String(m)).filter(Boolean).join(', ')
+      if (joined) return joined
+    }
+    if (typeof obj.message === 'string' && obj.message.trim().length > 0) {
+      return obj.message.trim()
+    }
+    if (obj.errors && typeof obj.errors === 'object') {
+      const msgs: string[] = []
+      for (const val of Object.values(obj.errors as Record<string, unknown>)) {
+        if (Array.isArray(val)) msgs.push(...val.map((v) => String(v)).filter(Boolean))
+        else if (typeof val === 'string' && val.trim()) msgs.push(val.trim())
+      }
+      if (msgs.length > 0) return msgs.join(', ')
+    }
+    if (typeof obj.title === 'string' && obj.title.trim().length > 0) {
+      return obj.title.trim()
+    }
+    if (typeof obj.error_description === 'string' && obj.error_description.trim().length > 0) {
+      return obj.error_description.trim()
+    }
+  }
+  return httpStatus ? `3T request failed (${httpStatus})` : '3T authentication failed'
+}
+
 async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
-  const res = await fetch(url, init)
+  let res: Response
+  try {
+    res = await fetch(url, init)
+  } catch {
+    throw new Error('Could not reach 3T server. Please check your internet connection.')
+  }
   const text = await res.text()
   let parsed: T | null = null
   try {
@@ -185,11 +218,7 @@ async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
     parsed = null
   }
   if (!res.ok) {
-    const serverMsg =
-      parsed && typeof parsed === 'object' && 'message' in parsed && Array.isArray((parsed as { message?: unknown }).message)
-        ? String((parsed as { message: unknown[] }).message.join(', '))
-        : ''
-    throw new ApiHttpError(res.status, serverMsg || `3T request failed (${res.status})`)
+    throw new ApiHttpError(res.status, extractApiError(parsed, res.status))
   }
   if (!parsed) throw new Error('3T returned an empty response')
   return parsed
@@ -206,8 +235,8 @@ async function apiLogin(email: string, password: string): Promise<string> {
   })
   const token = data.model?.token
   if (!token) {
-    const msg = data.message?.join(', ') || 'Login did not return an access token'
-    throw new Error(msg)
+    const msg = extractApiError(data)
+    throw new Error(msg === '3T authentication failed' ? 'Login did not return an access token' : msg)
   }
   return token
 }
@@ -346,7 +375,8 @@ export class ShiftService extends EventEmitter {
 
     updateSettings({
       shiftMode: 'biometric',
-      biometricEmail: cleanEmail
+      biometricEmail: cleanEmail,
+      biometricPromptDismissed: true
     })
 
     return this.refresh()

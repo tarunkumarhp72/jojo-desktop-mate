@@ -244,6 +244,7 @@ export function createDemoBridge(): PixelmateApi {
         }
         settings.shiftMode = 'biometric'
         settings.biometricEmail = email
+        settings.biometricPromptDismissed = true
         settingsListeners.forEach((l) => l({ ...settings }))
         shiftListeners.forEach((l) => l(demoShift))
         return demoShift

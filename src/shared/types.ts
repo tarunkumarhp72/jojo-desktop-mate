@@ -83,6 +83,7 @@ export interface AppSettings {
   theme: ThemeMode
   shiftMode: ShiftScheduleMode
   biometricEmail: string
+  biometricPromptDismissed: boolean
 }
 
 export interface ReminderFire {
