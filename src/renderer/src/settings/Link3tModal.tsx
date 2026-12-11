@@ -18,7 +18,8 @@ export function Link3tModal({
 }) {
   const [step, setStep] = useState<Step>('name')
   const [keepOpen, setKeepOpen] = useState(false)
-  const [buddyName, setBuddyName] = useState(settings.companionName || 'jojo')
+  const [buddyName, setBuddyName] = useState('')
+  const [nameError, setNameError] = useState<string | null>(null)
   const [email, setEmail] = useState(settings.biometricEmail || '')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,9 +36,13 @@ export function Link3tModal({
 
   const handleSaveName = async (event: FormEvent) => {
     event.preventDefault()
-    const clean = buddyName.trim() || 'jojo'
+    const clean = buddyName.trim()
+    if (!clean) {
+      setNameError('Please enter a name for your desktop buddy.')
+      return
+    }
+    setNameError(null)
     await data.updateSettings({ companionName: clean })
-    setBuddyName(clean)
     setStep('prompt')
   }
 
@@ -86,23 +91,36 @@ export function Link3tModal({
               </div>
             </div>
 
-            <div className="mt-4">
-              <label className="mb-1.5 block text-[11.5px] font-medium text-sand-200">
-                Buddy name
-              </label>
-              <TextField
-                autoFocus
-                value={buddyName}
-                onChange={setBuddyName}
-                placeholder="jojo"
-              />
+            <div className="mt-4 space-y-2.5">
+              <div>
+                <label className="mb-1.5 block text-[11.5px] font-medium text-sand-200">
+                  Buddy name
+                </label>
+                <TextField
+                  autoFocus
+                  value={buddyName}
+                  onChange={(value) => {
+                    setBuddyName(value)
+                    if (nameError) setNameError(null)
+                  }}
+                  placeholder="jojo"
+                />
+              </div>
+              {nameError ? (
+                <div
+                  role="alert"
+                  className="rounded-lg bg-red-500/10 px-3 py-2 text-[12px] text-red-500 ring-1 ring-inset ring-red-500/25"
+                >
+                  {nameError}
+                </div>
+              ) : null}
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               <Button variant="ghost" size="md" onClick={handleSkip}>
                 Skip setup
               </Button>
-              <Button type="submit" variant="solid" size="md" disabled={!buddyName.trim()}>
+              <Button type="submit" variant="solid" size="md">
                 Continue
               </Button>
             </div>
