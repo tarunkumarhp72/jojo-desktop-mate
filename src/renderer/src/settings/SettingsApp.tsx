@@ -3,6 +3,7 @@ import { AvatarPanel } from './panels/AvatarPanel'
 import { General } from './panels/General'
 import { Overview } from './panels/Overview'
 import { Reminders } from './panels/Reminders'
+import { Link3tModal } from './Link3tModal'
 import { Icon, type IconName } from './ui'
 import { useDeskData } from './useDeskData'
 
@@ -163,6 +164,8 @@ export function SettingsApp() {
           </div>
         </main>
       </div>
+
+      <Link3tModal data={data} settings={settings} />
     </div>
   )
 }

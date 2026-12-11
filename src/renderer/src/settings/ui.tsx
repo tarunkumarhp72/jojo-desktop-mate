@@ -178,22 +178,30 @@ export function NumberField({
   )
 }
 
+export function cleanIpcError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  return raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '').trim() || 'Request failed'
+}
+
 export function TextField({
   value,
   onChange,
   placeholder,
   type = 'text',
+  autoFocus = false,
   className = ''
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
   type?: 'text' | 'email' | 'password'
+  autoFocus?: boolean
   className?: string
 }) {
   return (
     <input
       type={type}
+      autoFocus={autoFocus}
       value={value}
       placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)}
