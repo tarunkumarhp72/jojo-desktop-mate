@@ -143,13 +143,17 @@ function prepareScene(source: THREE.Object3D, facingRotationY = 0, boneHeightRat
 function GltfCharacter({
   state,
   source,
-  avatarChoice
+  avatarChoice,
+  onReady
 }: {
   state: AvatarState
   source: 'bundled' | 'file'
   avatarChoice: AppSettings['avatarChoice']
+  onReady?: () => void
 }) {
   const { asset, error } = useGltf(source, avatarChoice)
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
   const group = useRef<THREE.Group>(null)
   const mixer = useRef<THREE.AnimationMixer | null>(null)
   const seat = useRef<THREE.Vector3 | null>(null)
@@ -171,6 +175,12 @@ function GltfCharacter({
     () => (asset ? prepareScene(asset.scene, facingRotationY, boneHeightRatio) : null),
     [asset, facingRotationY, boneHeightRatio]
   )
+
+  useEffect(() => {
+    if (!prepared && !error) return
+    const id = requestAnimationFrame(() => onReadyRef.current?.())
+    return () => cancelAnimationFrame(id)
+  }, [prepared, error])
 
   useEffect(() => {
     if (!prepared || !asset) return
@@ -550,14 +560,19 @@ const SipperBottle = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
 export function Character({
   state,
   modelSource,
-  avatarChoice
+  avatarChoice,
+  onReady
 }: {
   state: AvatarState
   modelSource: AppSettings['modelSource']
   avatarChoice: AppSettings['avatarChoice']
+  onReady?: () => void
 }) {
+  useEffect(() => {
+    if (modelSource === 'procedural') onReady?.()
+  }, [modelSource, onReady])
   if (modelSource === 'procedural') return <ProceduralHuman state={state} />
-  return <GltfCharacter state={state} source={modelSource} avatarChoice={avatarChoice} />
+  return <GltfCharacter state={state} source={modelSource} avatarChoice={avatarChoice} onReady={onReady} />
 }
 
 /** Seated pose -> short hold -> eased rise into the standing pose, from two pose clips. */

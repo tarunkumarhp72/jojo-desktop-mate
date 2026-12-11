@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import type { AppSettings, AvatarChoice } from '@shared/types'
 import { AVATAR_CATALOG } from '@shared/avatars'
 import { AvatarStage } from '../../avatar/scene/Stage'
@@ -13,6 +14,11 @@ export function AvatarPicker({
 }) {
   const bundledSelected = modelSource === 'bundled'
   const activeAvatar = AVATAR_CATALOG.find((item) => item.id === value)
+  const [loadedMap, setLoadedMap] = useState<Record<string, boolean>>({})
+
+  const markLoaded = useCallback((id: string) => {
+    setLoadedMap((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
+  }, [])
 
   return (
     <section
@@ -43,6 +49,7 @@ export function AvatarPicker({
       <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Avatar">
         {AVATAR_CATALOG.map((option) => {
           const selected = bundledSelected && value === option.id
+          const ready = Boolean(loadedMap[option.id])
           return (
             <button
               key={option.id}
@@ -57,7 +64,25 @@ export function AvatarPicker({
               }`}
             >
               <div className="relative h-48 w-full overflow-hidden rounded-md bg-carbon-950/60">
-                <AvatarStage state="idle" modelSource="bundled" avatarChoice={option.id} subtleMotion={false} />
+                {!ready ? (
+                  <div
+                    data-shimmer={`avatar-${option.id}`}
+                    className="pm-shimmer absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-md"
+                    aria-hidden="true"
+                  >
+                    <div className="h-10 w-10 rounded-full bg-white/[0.08]" />
+                    <div className="h-20 w-12 rounded-t-2xl rounded-b-lg bg-white/[0.06]" />
+                  </div>
+                ) : null}
+                <div className={`h-full w-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}>
+                  <AvatarStage
+                    state="idle"
+                    modelSource="bundled"
+                    avatarChoice={option.id}
+                    subtleMotion={false}
+                    onReady={() => markLoaded(option.id)}
+                  />
+                </div>
                 <span className="pointer-events-none absolute left-2 top-2 rounded bg-zinc-900/80 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
                   {option.tag}
                 </span>
