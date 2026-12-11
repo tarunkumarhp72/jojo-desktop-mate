@@ -98,7 +98,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   modelSource: 'bundled',
   modelPath: null,
   avatarChoice: 'remy',
-  theme: 'system'
+  theme: 'system',
+  shiftMode: 'manual',
+  biometricEmail: ''
 }
 
 export const SIZE_PRESETS = {
