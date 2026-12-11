@@ -83,43 +83,7 @@ export function General({
         </Row>
       </Card>
 
-      <Card>
-        <Row title="Launch at Windows start" hint="Starts minimised to the tray when you sign in.">
-          <Toggle
-            checked={settings.launchAtLogin}
-            label="Launch at login"
-            onChange={(launchAtLogin) => void data.updateSettings({ launchAtLogin })}
-          />
-        </Row>
-        <div className="h-px bg-white/5" />
-        <Row title="Start minimised" hint="Keep the avatar hidden until the first reminder or a tray click.">
-          <Toggle
-            checked={settings.startMinimised}
-            label="Start minimised"
-            onChange={(startMinimised) => void data.updateSettings({ startMinimised })}
-          />
-        </Row>
-      </Card>
-
-      <Card className="mt-4">
-        <Row title="Notification sound" hint="A soft two-tone chime when a reminder arrives.">
-          <Toggle
-            checked={settings.soundEnabled}
-            label="Sound"
-            onChange={(soundEnabled) => void data.updateSettings({ soundEnabled })}
-          />
-        </Row>
-        <div className="h-px bg-white/5" />
-        <Row title="Spoken reminders" hint="Read the message aloud with a Windows system voice.">
-          <Toggle
-            checked={settings.voiceEnabled}
-            label="Voice"
-            onChange={(voiceEnabled) => void data.updateSettings({ voiceEnabled })}
-          />
-        </Row>
-      </Card>
-
-      <Card className="mt-4">
+      <Card className="mb-4">
         <Row
           title="Shift schedule"
           hint="Auto-start reminders on today's first 3T biometric punch-in (+9h 30m shift), or use static quiet hours."
@@ -222,7 +186,7 @@ export function General({
             ) : (
               <form onSubmit={(e) => void handleLogin(e)} className="space-y-3">
                 <p className="text-[11.5px] text-sand-500">
-                  Sign in with your 3T account to sync today&apos;s first biometric punch-in automatically. Credentials stay encrypted on this device only.
+                  Sign in with your 3T account to sync today&apos;s first biometric punch-in automatically.
                 </p>
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <TextField
@@ -285,6 +249,42 @@ export function General({
             </div>
           </>
         )}
+      </Card>
+
+      <Card>
+        <Row title="Launch at Windows start" hint="Starts minimised to the tray when you sign in.">
+          <Toggle
+            checked={settings.launchAtLogin}
+            label="Launch at login"
+            onChange={(launchAtLogin) => void data.updateSettings({ launchAtLogin })}
+          />
+        </Row>
+        <div className="h-px bg-white/5" />
+        <Row title="Start minimised" hint="Keep the avatar hidden until the first reminder or a tray click.">
+          <Toggle
+            checked={settings.startMinimised}
+            label="Start minimised"
+            onChange={(startMinimised) => void data.updateSettings({ startMinimised })}
+          />
+        </Row>
+      </Card>
+
+      <Card className="mt-4">
+        <Row title="Notification sound" hint="A soft two-tone chime when a reminder arrives.">
+          <Toggle
+            checked={settings.soundEnabled}
+            label="Sound"
+            onChange={(soundEnabled) => void data.updateSettings({ soundEnabled })}
+          />
+        </Row>
+        <div className="h-px bg-white/5" />
+        <Row title="Spoken reminders" hint="Read the message aloud with a Windows system voice.">
+          <Toggle
+            checked={settings.voiceEnabled}
+            label="Voice"
+            onChange={(voiceEnabled) => void data.updateSettings({ voiceEnabled })}
+          />
+        </Row>
       </Card>
 
       <Card className="mt-4">

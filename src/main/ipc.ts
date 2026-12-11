@@ -141,10 +141,16 @@ export function registerIpc(): void {
 
   /* ---------------------------------------------------------------- shift */
   ipcMain.handle(IPC.shiftStatus, () => shiftService.status())
-  ipcMain.handle(IPC.shiftLogin, (_event, payload: { email: string; password: string }) =>
-    shiftService.login(payload.email, payload.password)
-  )
-  ipcMain.handle(IPC.shiftLogout, () => shiftService.logout())
+  ipcMain.handle(IPC.shiftLogin, async (_event, payload: { email: string; password: string }) => {
+    const status = await shiftService.login(payload.email, payload.password)
+    broadcast(IPC.settingsChanged, getSettings())
+    return status
+  })
+  ipcMain.handle(IPC.shiftLogout, () => {
+    const status = shiftService.logout()
+    broadcast(IPC.settingsChanged, getSettings())
+    return status
+  })
   ipcMain.handle(IPC.shiftRefresh, () => shiftService.refresh())
 
   /* --------------------------------------------------------------- window */
