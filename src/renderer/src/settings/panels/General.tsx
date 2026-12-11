@@ -93,7 +93,7 @@ export function General({
                   key={opt.value}
                   type="button"
                   onClick={() => void data.updateSettings({ theme: opt.value })}
-                  className={`pm-focus rounded-md px-3 py-1 text-[11.5px] font-medium transition ${
+                  className={`pm-focus rounded-md px-3 py-1 text-[length:var(--fs-hint)] font-medium transition ${
                     active ? 'bg-mint-400 text-carbon-950 shadow-sm' : 'text-sand-300 hover:text-sand-100'
                   }`}
                 >
@@ -123,7 +123,7 @@ export function General({
                   key={opt.value}
                   type="button"
                   onClick={() => void data.updateSettings({ shiftMode: opt.value })}
-                  className={`pm-focus rounded-md px-3 py-1 text-[12px] font-medium transition ${
+                  className={`pm-focus rounded-md px-3 py-1 text-[length:var(--fs-body)] font-medium transition ${
                     active ? 'bg-mint-400 text-carbon-950 shadow-sm' : 'text-sand-300 hover:text-sand-100'
                   }`}
                 >
@@ -142,15 +142,15 @@ export function General({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-[12.5px] font-medium text-sand-100">
+                    <p className="text-[length:var(--fs-body)] font-medium text-sand-100">
                       {shift.employeeName ?? shift.email}
                       {shift.employeeNumber ? (
-                        <span className="ml-2 text-[11.5px] font-normal text-sand-500">
+                        <span className="ml-2 text-[length:var(--fs-hint)] font-normal text-sand-500">
                           · {shift.employeeNumber}
                         </span>
                       ) : null}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-sand-500">
+                    <p className="mt-0.5 text-[length:var(--fs-micro)] text-sand-500">
                       {shift.lastSyncedAt
                         ? `Last synced at ${formatShiftClock(shift.lastSyncedAt)}`
                         : 'Connected to 3T attendance'}
@@ -168,7 +168,7 @@ export function General({
 
                 <div className="rounded-xl bg-white/[0.03] px-3.5 py-3 ring-1 ring-inset ring-white/10">
                   {shift.punchInAt && shift.shiftEndAt ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[length:var(--fs-body)]">
                       <div className="flex items-center gap-3">
                         <span className="text-sand-500">
                           First punch-in:{' '}
@@ -185,7 +185,7 @@ export function General({
                         </span>
                       </div>
                       <span
-                        className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                        className="rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
                         style={
                           shift.phase === 'active'
                             ? { backgroundColor: '#34d39922', color: '#10b981' }
@@ -196,20 +196,20 @@ export function General({
                       </span>
                     </div>
                   ) : (
-                    <p className="text-[11.5px] text-sand-300">
+                    <p className="text-[length:var(--fs-hint)] text-sand-300">
                       No biometric punch-in recorded yet for today ({shift.date}). Reminders stay paused until your first punch-in.
                     </p>
                   )}
                   {shift.error ? (
-                    <p className="mt-2 text-[11px] text-red-500">Sync error: {shift.error}</p>
+                    <p className="mt-2 text-[length:var(--fs-micro)] text-red-500">Sync error: {shift.error}</p>
                   ) : null}
                 </div>
 
                 {shift.todayPunches.length > 0 ? (
-                  <div className="rounded-xl bg-white/[0.02] px-3.5 py-3 ring-1 ring-inset ring-white/10">
+                  <div className="rounded-xl bg-white/[0.02] px-3.5 py-3 border border-white/10">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11.5px] font-medium text-sand-200">Today&apos;s punches</p>
-                      <span className="text-[10.5px] tabular-nums text-sand-500">
+                      <p className="text-[length:var(--fs-hint)] font-medium text-sand-200">Today&apos;s punches</p>
+                      <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
                         {shift.todayPunches.length} {shift.todayPunches.length === 1 ? 'punch' : 'punches'}
                       </span>
                     </div>
@@ -219,10 +219,10 @@ export function General({
                         return (
                           <span
                             key={`${punch.direction}-${punch.authTime}-${idx}`}
-                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium tabular-nums ring-1 ring-inset ring-white/10"
+                            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[length:var(--fs-micro)] font-medium tabular-nums border border-white/10"
                           >
                             <span
-                              className="rounded px-1 py-0.2 text-[9.5px] font-semibold uppercase"
+                              className="rounded px-1 py-0.2 text-[length:var(--fs-micro)] font-semibold uppercase"
                               style={
                                 isIn
                                   ? { backgroundColor: '#34d39922', color: '#10b981' }
@@ -240,66 +240,64 @@ export function General({
                 ) : null}
 
                 {shift.monthlyShifts.length > 0 ? (
-                  <div className="overflow-hidden rounded-xl bg-white/[0.02] ring-1 ring-inset ring-white/10">
+                  <div className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
                     <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
-                      <p className="text-[11.5px] font-medium text-sand-200">All shifts this month</p>
-                      <span className="text-[10.5px] tabular-nums text-sand-500">
+                      <p className="text-[length:var(--fs-hint)] font-medium text-sand-200">All shifts this month</p>
+                      <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
                         {shift.monthlyShifts.length} {shift.monthlyShifts.length === 1 ? 'day' : 'days'}
                       </span>
                     </div>
-                    <div className="pm-scroll max-h-[260px] overflow-y-auto">
-                      <div className="sticky top-0 z-10 hidden grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] items-center gap-x-3 border-b border-white/[0.07] bg-carbon-900 px-3.5 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-sand-500 sm:grid">
-                        <span>Date</span>
-                        <span>In</span>
-                        <span>Out</span>
-                        <span>Shift end</span>
-                        <span className="text-right">Duration</span>
-                      </div>
-                      <div className="divide-y divide-white/[0.06]">
-                        {shift.monthlyShifts.map((row) => {
-                          const isToday = row.date === shift.date
-                          return (
-                            <div
-                              key={row.date}
-                              className="grid grid-cols-2 gap-x-3 gap-y-1 px-3.5 py-2.5 text-[11.5px] sm:grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] sm:items-center"
-                            >
-                              <div className="flex items-center gap-2 font-medium text-sand-100">
-                                <span>{formatShiftDate(row.date)}</span>
-                                {isToday ? (
-                                  <span
-                                    className="rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                    style={{ backgroundColor: '#38bdf822', color: '#0284c7' }}
-                                  >
-                                    Today
-                                  </span>
-                                ) : null}
-                              </div>
-                              <span className="tabular-nums text-sand-300">
-                                <span className="text-sand-500 sm:hidden">In: </span>
-                                {formatTimeString(row.inTime)}
-                              </span>
-                              <span className="tabular-nums text-sand-300">
-                                <span className="text-sand-500 sm:hidden">Out: </span>
-                                {row.outTime ? formatTimeString(row.outTime) : isToday ? 'Active' : '—'}
-                              </span>
-                              <span className="tabular-nums text-sand-500">
-                                <span className="sm:hidden">Shift end: </span>
-                                {row.shiftEndTime ? formatTimeString(row.shiftEndTime) : '—'}
-                              </span>
-                              <span className="text-right font-medium tabular-nums text-sand-200">
-                                {formatDurationHm(row.duration)}
-                              </span>
+                    <div className="hidden grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] items-center gap-x-3 border-b border-white/[0.07] bg-white/[0.03] px-3.5 py-2 text-[length:var(--fs-micro)] font-semibold uppercase tracking-wider text-sand-500 sm:grid">
+                      <span>Date</span>
+                      <span>In</span>
+                      <span>Out</span>
+                      <span>Shift end</span>
+                      <span className="text-right">Duration</span>
+                    </div>
+                    <div className="max-h-[240px] divide-y divide-white/[0.06] overflow-y-auto">
+                      {shift.monthlyShifts.map((row) => {
+                        const isToday = row.date === shift.date
+                        return (
+                          <div
+                            key={row.date}
+                            className="grid grid-cols-2 gap-x-3 gap-y-1 px-3.5 py-2.5 text-[length:var(--fs-hint)] sm:grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] sm:items-center"
+                          >
+                            <div className="flex items-center gap-2 font-medium text-sand-100">
+                              <span>{formatShiftDate(row.date)}</span>
+                              {isToday ? (
+                                <span
+                                  className="rounded-full px-1.5 py-0.5 text-[length:var(--fs-micro)] font-semibold"
+                                  style={{ backgroundColor: '#38bdf822', color: '#0284c7' }}
+                                >
+                                  Today
+                                </span>
+                              ) : null}
                             </div>
-                          )
-                        })}
-                      </div>
+                            <span className="tabular-nums text-sand-300">
+                              <span className="text-sand-500 sm:hidden">In: </span>
+                              {formatTimeString(row.inTime)}
+                            </span>
+                            <span className="tabular-nums text-sand-300">
+                              <span className="text-sand-500 sm:hidden">Out: </span>
+                              {row.outTime ? formatTimeString(row.outTime) : isToday ? 'Active' : '—'}
+                            </span>
+                            <span className="tabular-nums text-sand-500">
+                              <span className="sm:hidden">Shift end: </span>
+                              {row.shiftEndTime ? formatTimeString(row.shiftEndTime) : '—'}
+                            </span>
+                            <span className="text-right font-medium tabular-nums text-sand-200">
+                              {formatDurationHm(row.duration)}
+                            </span>
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 ) : null}
               </div>
             ) : (
               <form onSubmit={(e) => void handleLogin(e)} className="space-y-3">
-                <p className="text-[11.5px] text-sand-500">
+                <p className="text-[length:var(--fs-hint)] text-sand-500">
                   Sign in with your 3T account to sync today&apos;s first biometric punch-in automatically.
                 </p>
                 <div className="grid gap-2.5 sm:grid-cols-2">
@@ -316,9 +314,9 @@ export function General({
                     placeholder="Password"
                   />
                 </div>
-                {authError ? <p className="text-[11.5px] text-red-500">{authError}</p> : null}
+                {authError ? <p className="text-[length:var(--fs-hint)] text-red-500">{authError}</p> : null}
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-sand-500">
+                  <span className="text-[length:var(--fs-micro)] text-sand-500">
                     Shift window: first punch-in + 9h 30m
                   </span>
                   <Button
@@ -352,12 +350,12 @@ export function General({
                 value={settings.quietHours.start}
                 onChange={(start) => void data.updateSettings({ quietHours: { ...settings.quietHours, start } })}
               />
-              <span className="text-[11.5px] text-sand-500">to</span>
+              <span className="text-[length:var(--fs-hint)] text-sand-500">to</span>
               <TimeField
                 value={settings.quietHours.end}
                 onChange={(end) => void data.updateSettings({ quietHours: { ...settings.quietHours, end } })}
               />
-              <span className="ml-2 text-[11px] text-sand-500">
+              <span className="ml-2 text-[length:var(--fs-micro)] text-sand-500">
                 {settings.quietHours.start} until {settings.quietHours.end}
               </span>
             </div>
@@ -405,8 +403,8 @@ export function General({
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between gap-6">
             <div>
-              <p className="text-[13px] font-medium text-sand-100">“Remind me later” delay</p>
-              <p className="mt-0.5 text-[11.5px] text-sand-500">
+              <p className="text-[length:var(--fs-title)] font-medium text-sand-100">“Remind me later” delay</p>
+              <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
                 How long to wait before the same reminder comes back.
               </p>
             </div>
@@ -428,11 +426,11 @@ export function General({
       </Card>
 
       <Card className="mt-4 p-5">
-        <h2 className="text-[13px] font-semibold text-sand-100">Your data</h2>
-        <p className="mt-1 text-[11.5px] text-sand-500">
+        <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Your data</h2>
+        <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
           Everything stays on this machine in a single SQLite database.
         </p>
-        <div className="mt-3 select-all break-all rounded-lg bg-white/[0.04] px-3 py-2 font-mono text-[11px] text-sand-300 ring-1 ring-inset ring-white/10">
+        <div className="mt-3 select-all break-all rounded-lg bg-white/[0.04] px-3 py-2 font-mono text-[length:var(--fs-micro)] text-sand-300 ring-1 ring-inset ring-white/10">
           {data.dbPath || '—'}
         </div>
         <div className="mt-3 flex items-center gap-2">
@@ -463,8 +461,8 @@ export function General({
       <Card className="mt-4 p-5">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-[13px] font-semibold text-sand-100">jojo</h2>
-            <p className="mt-1 text-[11.5px] text-sand-500">Version {data.version}</p>
+            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">jojo</h2>
+            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">Version {data.version}</p>
           </div>
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" onClick={() => bridge.app.reload()}>

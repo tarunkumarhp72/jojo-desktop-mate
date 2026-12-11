@@ -27,20 +27,20 @@ export function AvatarPicker({
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="avatar-picker-title" className="text-[13px] font-semibold text-sand-100">
+          <h2 id="avatar-picker-title" className="text-[length:var(--fs-title)] font-semibold text-sand-100">
             Character
           </h2>
-          <p className="mt-1 text-[11.5px] text-sand-500">
+          <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
             The one you pick replaces the avatar on your desktop.
           </p>
         </div>
         <div className="flex items-center gap-2">
           {bundledSelected && activeAvatar && (
-            <span className="rounded-md border border-mint-400/25 bg-mint-400/10 px-2.5 py-1 text-[10px] font-semibold text-mint-300">
+            <span className="rounded-md border border-mint-400/25 bg-mint-400/10 px-2.5 py-1 text-[length:var(--fs-micro)] font-semibold text-mint-300">
               Active: {activeAvatar.label}
             </span>
           )}
-          <span className="rounded-md bg-white/[0.05] px-2.5 py-1 text-[10px] font-medium text-sand-400">
+          <span className="rounded-md bg-white/[0.05] px-2.5 py-1 text-[length:var(--fs-micro)] font-medium text-sand-400">
             {bundledSelected ? '1 selected' : 'Custom / Demo'}
           </span>
         </div>
@@ -99,14 +99,14 @@ export function AvatarPicker({
               </div>
               <div className="mt-3 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[13.5px] font-semibold text-sand-100">{option.label}</p>
+                  <p className="text-[length:var(--fs-title)] font-semibold text-sand-100">{option.label}</p>
                   {selected && (
-                    <span className="text-[10px] font-semibold text-mint-300">Selected</span>
+                    <span className="text-[length:var(--fs-micro)] font-semibold text-mint-300">Selected</span>
                   )}
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-sand-500">{option.description}</p>
+                <p className="mt-1 text-[length:var(--fs-hint)] leading-relaxed text-sand-500">{option.description}</p>
               </div>
-              <p className="mt-2.5 text-[10px] font-medium text-mint-300/80">Full body · 10 animations</p>
+              <p className="mt-2.5 text-[length:var(--fs-micro)] font-medium text-mint-300/80">Full body · 10 animations</p>
             </button>
           )
         })}
