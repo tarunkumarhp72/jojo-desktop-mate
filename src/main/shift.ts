@@ -12,6 +12,10 @@ const USER_AGENT =
 
 /** 9 hours 30 minutes in milliseconds */
 export const SHIFT_DURATION_MS = (9 * 60 + 30) * 60_000
+/** Daily biometric attendance cron window (08:00 AM to 03:00 PM local time, every 15 minutes) */
+export const BIOMETRIC_CRON_START_HOUR = 8
+export const BIOMETRIC_CRON_END_HOUR = 15
+export const BIOMETRIC_POLL_INTERVAL_MS = 15 * 60_000
 
 const RUNTIME_AUTH_KEY = 'shift.auth'
 const RUNTIME_CACHE_KEY = 'shift.cache'
@@ -379,27 +383,132 @@ async function apiGetBiometric(
   return record?.attendanceDetails ?? []
 }
 
+export function isJwtExpired(
+  token: string | undefined,
+  bufferMs = 120_000,
+  nowMs = Date.now()
+): boolean {
+  if (!token) return true
+  const parts = token.split('.')
+  if (parts.length < 2 || !parts[1]) return true
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8')
+    const payload = JSON.parse(json) as { exp?: unknown }
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return nowMs + bufferMs >= payload.exp * 1000
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+export function isProfileImageExpiring(
+  url: string | undefined,
+  bufferMs = 30 * 60_000,
+  nowMs = Date.now()
+): boolean {
+  if (!url) return false
+  try {
+    const se = new URL(url).searchParams.get('se')
+    if (!se) return false
+    const expMs = Date.parse(se)
+    if (!Number.isFinite(expMs)) return false
+    return nowMs + bufferMs >= expMs
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Computes the next biometric attendance check inside the 08:00 AM - 03:00 PM window.
+ * Stops polling for the rest of the day once today's first punch-in is recorded or after 03:00 PM.
+ */
+export function computeNextBiometricPoll(
+  nowMs: number,
+  hasTodayPunchIn: boolean
+): { pollNow: boolean; delayMs: number } {
+  const d = new Date(nowMs)
+  const y = d.getFullYear()
+  const m = d.getMonth()
+  const day = d.getDate()
+  const startToday = new Date(y, m, day, BIOMETRIC_CRON_START_HOUR, 0, 0, 0).getTime()
+  const endToday = new Date(y, m, day, BIOMETRIC_CRON_END_HOUR, 0, 0, 0).getTime()
+  const nextMorning = new Date(y, m, day + 1, BIOMETRIC_CRON_START_HOUR, 0, 0, 0).getTime()
+
+  if (hasTodayPunchIn) {
+    return { pollNow: false, delayMs: Math.max(60_000, nextMorning - nowMs) }
+  }
+  if (nowMs < startToday) {
+    return { pollNow: false, delayMs: Math.max(1_000, startToday - nowMs) }
+  }
+  if (nowMs > endToday) {
+    return { pollNow: false, delayMs: Math.max(60_000, nextMorning - nowMs) }
+  }
+
+  const candidate = nowMs + BIOMETRIC_POLL_INTERVAL_MS
+  if (candidate <= endToday) {
+    return { pollNow: true, delayMs: BIOMETRIC_POLL_INTERVAL_MS }
+  }
+  if (nowMs < endToday - 5_000) {
+    return { pollNow: true, delayMs: endToday - nowMs }
+  }
+  return { pollNow: true, delayMs: Math.max(60_000, nextMorning - nowMs) }
+}
+
 export class ShiftService extends EventEmitter {
   private pollTimer: NodeJS.Timeout | null = null
   private phaseTimer: NodeJS.Timeout | null = null
   private syncing: Promise<ShiftStatus> | null = null
   private lastError: string | null = null
   private lastEmittedPhase: ShiftPhase | null = null
+  private lastKnownDate = localDateKey()
 
   start(): void {
+    this.lastKnownDate = localDateKey()
     this.scheduleNextPoll()
     this.phaseTimer = setInterval(() => {
+      const today = localDateKey()
+      const dateChanged = today !== this.lastKnownDate
+      if (dateChanged) {
+        this.lastKnownDate = today
+      }
       const current = this.status()
-      if (this.lastEmittedPhase !== null && current.phase !== this.lastEmittedPhase) {
+      if (dateChanged || (this.lastEmittedPhase !== null && current.phase !== this.lastEmittedPhase)) {
         this.emit('change', current)
       }
       this.lastEmittedPhase = current.phase
+      if (dateChanged) {
+        this.scheduleNextPoll()
+      }
     }, 15_000)
 
     const auth = this.readAuth()
     const settings = getSettings()
     if (auth && settings.shiftMode === 'biometric') {
+      const cache = this.readCache()
+      const today = localDateKey()
+      const hasTodayPunch = cache?.date === today && cache.punchInAt !== null
+      const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
+      if (!cache || cache.date !== today || (!hasTodayPunch && plan.pollNow) || isProfileImageExpiring(auth.profileImage)) {
+        void this.refresh()
+      }
+    }
+  }
+
+  onSystemResume(): void {
+    const auth = this.readAuth()
+    const settings = getSettings()
+    if (!auth || settings.shiftMode !== 'biometric') return
+
+    const cache = this.readCache()
+    const today = localDateKey()
+    const hasTodayPunch = cache?.date === today && cache.punchInAt !== null
+    const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
+    if (!cache || cache.date !== today || (!hasTodayPunch && plan.pollNow) || isProfileImageExpiring(auth.profileImage)) {
       void this.refresh()
+    } else {
+      this.scheduleNextPoll()
     }
   }
 
@@ -514,7 +623,7 @@ export class ShiftService extends EventEmitter {
     try {
       let token = auth.token
       const password = decryptSecret(auth)
-      if (!token) {
+      if (!token || isJwtExpired(token)) {
         if (!password) throw new Error('Saved credentials could not be read; please sign in again')
         token = await apiLogin(auth.email, password)
         auth = { ...auth, token }
@@ -525,7 +634,7 @@ export class ShiftService extends EventEmitter {
         try {
           return await fn(token!)
         } catch (err) {
-          if (err instanceof ApiHttpError && err.httpStatus === 401 && password) {
+          if (err instanceof ApiHttpError && (err.httpStatus === 401 || err.httpStatus === 403) && password) {
             token = await apiLogin(auth!.email, password)
             auth = { ...auth!, token }
             writeRuntime(RUNTIME_AUTH_KEY, auth)
@@ -535,7 +644,7 @@ export class ShiftService extends EventEmitter {
         }
       }
 
-      if (!skipProfile || !auth.employeeNumber || !auth.departmentId) {
+      if (!skipProfile || !auth.employeeNumber || !auth.departmentId || isProfileImageExpiring(auth.profileImage)) {
         const profile = await fetchWithRetry((t) => apiGetUserDetails(t))
         auth = {
           ...auth,
@@ -580,13 +689,19 @@ export class ShiftService extends EventEmitter {
   private scheduleNextPoll(): void {
     if (this.pollTimer) clearTimeout(this.pollTimer)
     const current = this.status()
-    // Poll every 2 minutes while waiting for today's first punch-in, every 15 minutes otherwise.
-    const delayMs = current.mode === 'biometric' && current.connected && current.phase === 'waiting_punch'
-      ? 2 * 60_000
-      : 15 * 60_000
+    const hasTodayPunch = current.punchInAt !== null
+    const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
+    const delayMs = Math.min(plan.delayMs, 2_147_483_647)
+
     this.pollTimer = setTimeout(() => {
       const auth = this.readAuth()
-      if (auth && getSettings().shiftMode === 'biometric') {
+      if (!auth || getSettings().shiftMode !== 'biometric') {
+        this.scheduleNextPoll()
+        return
+      }
+      const latest = this.status()
+      const latestPlan = computeNextBiometricPoll(Date.now(), latest.punchInAt !== null)
+      if (latestPlan.pollNow) {
         void this.refresh()
       } else {
         this.scheduleNextPoll()

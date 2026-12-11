@@ -49,6 +49,7 @@ function BrandMark() {
 export function SettingsApp() {
   const data = useDeskData()
   const [tab, setTab] = useState<Tab>('overview')
+  const [linkModalOpen, setLinkModalOpen] = useState(false)
   const themeSetting = data.settings?.theme ?? 'system'
 
   useEffect(() => {
@@ -156,6 +157,7 @@ export function SettingsApp() {
                 settings={settings}
                 notify={() => undefined}
                 onOpenGeneral={() => setTab('general')}
+                onOpenLink3t={() => setLinkModalOpen(true)}
               />
             )}
             {tab === 'reminders' && <Reminders data={data} />}
@@ -165,7 +167,12 @@ export function SettingsApp() {
         </main>
       </div>
 
-      <Link3tModal data={data} settings={settings} />
+      <Link3tModal
+        data={data}
+        settings={settings}
+        manualOpen={linkModalOpen}
+        onManualClose={() => setLinkModalOpen(false)}
+      />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getAvatarDefinition } from '@shared/avatars'
 import type { AppSettings, AvatarState, DailyPoint, ReminderId } from '@shared/types'
 import { Button, Card, Icon, type IconName } from '../ui'
 import type { DeskData } from '../useDeskData'
@@ -94,10 +95,12 @@ function formatShiftTime(ms: number): string {
 
 function ShiftCountdownCard({
   data,
-  onOpenGeneral
+  onOpenGeneral,
+  onOpenLink3t
 }: {
   data: DeskData
   onOpenGeneral: () => void
+  onOpenLink3t: () => void
 }) {
   const now = useNow(1000)
   const [syncing, setSyncing] = useState(false)
@@ -121,20 +124,15 @@ function ShiftCountdownCard({
       ? Math.min(100, Math.max(0, Math.round(((now - punchInAt) / shiftTotalMs) * 100)))
       : 0
 
-  if (shift?.mode !== 'biometric') {
+  if (shift === null) {
     return (
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
-            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Manual schedule</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onOpenGeneral}>
-            Connect 3T
-          </Button>
+        <div>
+          <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+          <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Loading schedule…</p>
         </div>
         <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
-          Link your 3T attendance in General to track your 9h 30m shift timer automatically.
+          Checking 3T attendance connection.
         </p>
       </Card>
     )
@@ -146,14 +144,33 @@ function ShiftCountdownCard({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
-            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Sign in required</p>
+            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Daily 9h 30m timer</p>
           </div>
-          <Button variant="solid" size="sm" onClick={onOpenGeneral}>
-            Sign in
+          <Button variant="solid" size="sm" onClick={onOpenLink3t}>
+            Link with 3T
           </Button>
         </div>
         <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
-          Connect your 3T biometric account in General to fetch today&apos;s punch-in.
+          Track your 9h 30m shift automatically from daily 3T punch-ins.
+        </p>
+      </Card>
+    )
+  }
+
+  if (shift?.mode !== 'biometric') {
+    return (
+      <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
+            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Manual schedule</p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onOpenGeneral}>
+            Manage
+          </Button>
+        </div>
+        <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
+          Using manual quiet hours while 3T biometric tracking is paused.
         </p>
       </Card>
     )
@@ -604,12 +621,15 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
 
 export function Overview({
   data,
-  onOpenGeneral
+  settings,
+  onOpenGeneral,
+  onOpenLink3t
 }: {
   data: DeskData
   settings: AppSettings
   notify: (message: string) => void
   onOpenGeneral: () => void
+  onOpenLink3t: () => void
 }) {
   const now = useNow()
   const paused = Boolean(data.status?.pausedUntil && data.status.pausedUntil > now)
@@ -620,6 +640,8 @@ export function Overview({
   const weekly = data.stats?.weekly ?? []
   const hourlyToday = data.stats?.hourlyToday ?? Array.from({ length: 8 }, () => 0)
   const shift = data.shift
+  const avatar = getAvatarDefinition(settings.avatarChoice)
+  const companionDisplayName = settings.companionName?.trim() || 'jojo'
   const roleLine =
     [shift?.designation, shift?.departmentName].filter(Boolean).join(' · ') ||
     shift?.employeeNumber ||
@@ -695,7 +717,7 @@ export function Overview({
                     ? 'Loading profile…'
                     : shift.connected
                       ? (shift.employeeName ?? shift.email ?? '3T User')
-                      : 'Not linked with 3T'}
+                      : companionDisplayName}
                 </p>
                 {paused ? (
                   <span
@@ -711,7 +733,7 @@ export function Overview({
                   ? 'Fetching your account details'
                   : shift.connected
                     ? roleLine
-                    : 'Connect 3T in General to show your photo and role.'}
+                    : `${avatar.label} · ${upcomingQueue.length} of ${data.reminders.length} habits active`}
               </p>
             </div>
           </div>
@@ -736,7 +758,7 @@ export function Overview({
           </div>
         </Card>
 
-        <ShiftCountdownCard data={data} onOpenGeneral={onOpenGeneral} />
+        <ShiftCountdownCard data={data} onOpenGeneral={onOpenGeneral} onOpenLink3t={onOpenLink3t} />
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
