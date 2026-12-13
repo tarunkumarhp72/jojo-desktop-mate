@@ -8,6 +8,7 @@ import type { AvatarState, AppSettings } from '@shared/types'
 import { getAvatarDefinition } from '@shared/avatars'
 import { ProceduralHuman } from './ProceduralHuman'
 import { OVERLAY_STATES, applyOverlay, findRig } from './boneOverlay'
+import { applyLifeLayer, createLifeLayer, resetLifeLayer, type LifeLayer } from './lifeLayer'
 
 const CLIP_HINTS: Record<AvatarState, string[]> = {
   idle: ['idle', 'breath', 'stand'],
@@ -205,6 +206,9 @@ function GltfCharacter({
         key === 'drinking' && rawClip && isPickupClip(rawClip) && rawClip.duration >= 5.5
           ? drinkingSipClip(rawClip)
           : rawClip
+      // A gesture clip that barely moves (the bundled "happy" turns the arms 5°) reads as a
+      // frozen pose; leave the state to the procedural gesture overlay instead.
+      if (clip && OVERLAY_STATES.has(key) && key !== 'drinking' && clipMotionDegrees(clip) < 12) continue
       if (clip) {
         const action = instance.clipAction(clip)
         // Sitting down and getting up are one-way moves: play once and hold the end pose.
@@ -300,7 +304,7 @@ function GltfCharacter({
     next.setEffectiveWeight(1)
     if (prev) {
       prev.stopFading()
-      prev.crossFadeTo(next, 0.3, false)
+      prev.crossFadeTo(next, 0.45, false)
       next.play()
     } else {
       next.play()
@@ -310,13 +314,19 @@ function GltfCharacter({
   }, [state, prepared])
 
   const rig = useMemo(() => (prepared ? findRig(prepared) : null), [prepared])
+  const life = useRef<LifeLayer | null>(null)
+  useEffect(() => {
+    life.current = prepared ? createLifeLayer(prepared) : null
+  }, [prepared])
   const glass = useRef<THREE.Group>(null)
   const overlay = useRef({ state: state as AvatarState, weight: 0, time: 0 })
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
+    if (life.current) resetLifeLayer(life.current)
     mixer.current?.update(dt)
     if (!prepared || !rig) return
+    if (life.current) applyLifeLayer(life.current, prepared, state, dt)
 
     // Gestures without a clip: blend a bone pose over the idle animation.
     const o = overlay.current
@@ -408,6 +418,20 @@ function GltfCharacter({
       <Chair ref={chair} />
     </group>
   )
+}
+
+/** Largest rotation, in degrees, any bone makes from its first key over the clip. */
+function clipMotionDegrees(clip: THREE.AnimationClip): number {
+  let max = 0
+  for (const track of clip.tracks) {
+    if (!(track instanceof THREE.QuaternionKeyframeTrack)) continue
+    const v = track.values
+    for (let i = 4; i < v.length; i += 4) {
+      const dot = Math.abs(v[0] * v[i] + v[1] * v[i + 1] + v[2] * v[i + 2] + v[3] * v[i + 3])
+      max = Math.max(max, (2 * Math.acos(Math.min(1, dot)) * 180) / Math.PI)
+    }
+  }
+  return max
 }
 
 function findHips(root: THREE.Object3D): THREE.Object3D | null {
