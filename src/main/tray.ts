@@ -1,6 +1,7 @@
 import { Menu, Tray, app, nativeImage } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { AppSettings, AvatarState } from '@shared/types'
+import { applyLaunchAtLogin } from './autostart'
 import { getSettings, updateSettings } from './db'
 import { engine } from './reminders'
 import {
@@ -98,9 +99,7 @@ export function refreshTray(): void {
       checked: settings.launchAtLogin,
       click: (item) => {
         updateSettings({ launchAtLogin: item.checked })
-        if (app.isPackaged) {
-          app.setLoginItemSettings({ openAtLogin: item.checked, args: item.checked ? ['--hidden'] : [] })
-        }
+        applyLaunchAtLogin(item.checked)
         getAvatarWindow()?.webContents.send(IPC.settingsChanged, getSettings())
         refreshTray()
       }
