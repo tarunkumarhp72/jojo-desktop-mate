@@ -17,6 +17,12 @@ export const BIOMETRIC_CRON_START_HOUR = 8
 export const BIOMETRIC_CRON_END_HOUR = 15
 export const BIOMETRIC_POLL_INTERVAL_MS = 15 * 60_000
 
+/** Repeated unlocks inside this window share one sync. */
+const SYNC_THROTTLE_MS = 60_000
+/** Wi-Fi is often still connecting right after sign-in, so an unreachable server is retried. */
+const OFFLINE_RETRY_DELAYS_MS = [10_000, 30_000, 60_000, 120_000]
+const REQUEST_TIMEOUT_MS = 30_000
+
 const RUNTIME_AUTH_KEY = 'shift.auth'
 const RUNTIME_CACHE_KEY = 'shift.cache'
 
@@ -274,14 +280,17 @@ export function extractApiError(parsed: unknown, httpStatus?: number): string {
   return httpStatus ? `3T request failed (${httpStatus})` : '3T authentication failed'
 }
 
+class OfflineError extends Error {}
+
 async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   let res: Response
+  let text: string
   try {
-    res = await fetch(url, init)
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    text = await res.text()
   } catch {
-    throw new Error('Could not reach 3T server. Please check your internet connection.')
+    throw new OfflineError('Could not reach 3T server. Please check your internet connection.')
   }
-  const text = await res.text()
   let parsed: T | null = null
   try {
     parsed = text ? (JSON.parse(text) as T) : null
@@ -461,6 +470,9 @@ export class ShiftService extends EventEmitter {
   private phaseTimer: NodeJS.Timeout | null = null
   private syncing: Promise<ShiftStatus> | null = null
   private lastError: string | null = null
+  private retryTimer: NodeJS.Timeout | null = null
+  private offline = false
+  private lastAttemptAt = 0
   private lastEmittedPhase: ShiftPhase | null = null
   private lastKnownDate = localDateKey()
 
@@ -483,17 +495,25 @@ export class ShiftService extends EventEmitter {
       }
     }, 15_000)
 
-    const auth = this.readAuth()
-    const settings = getSettings()
-    if (auth && settings.shiftMode === 'biometric') {
-      const cache = this.readCache()
-      const today = localDateKey()
-      const hasTodayPunch = cache?.date === today && cache.punchInAt !== null
-      const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
-      if (!cache || cache.date !== today || (!hasTodayPunch && plan.pollNow) || isProfileImageExpiring(auth.profileImage)) {
-        void this.refresh()
-      }
-    }
+    this.syncNow()
+  }
+
+  /** Sync because the user just arrived (app start or screen unlock), at any hour and even if today's punch is known. */
+  syncNow(): void {
+    const sinceLast = Date.now() - this.lastAttemptAt
+    if (!this.offline && sinceLast >= 0 && sinceLast < SYNC_THROTTLE_MS) return
+    void this.syncWithRetry(0)
+  }
+
+  private async syncWithRetry(attempt: number): Promise<void> {
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    if (!this.readAuth() || getSettings().shiftMode !== 'biometric') return
+    await this.refresh(true)
+    if (!this.offline || attempt >= OFFLINE_RETRY_DELAYS_MS.length) return
+    // An unlock during the request may already have queued a retry.
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = setTimeout(() => void this.syncWithRetry(attempt + 1), OFFLINE_RETRY_DELAYS_MS[attempt])
   }
 
   onSystemResume(): void {
@@ -513,6 +533,10 @@ export class ShiftService extends EventEmitter {
   }
 
   stop(): void {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
     if (this.pollTimer) {
       clearTimeout(this.pollTimer)
       this.pollTimer = null
@@ -676,10 +700,13 @@ export class ShiftService extends EventEmitter {
       }
       writeRuntime(RUNTIME_CACHE_KEY, cache)
       this.lastError = null
+      this.offline = false
     } catch (err) {
+      this.offline = err instanceof OfflineError
       this.lastError = err instanceof Error ? err.message : String(err)
     }
 
+    this.lastAttemptAt = Date.now()
     const next = this.status()
     this.lastEmittedPhase = next.phase
     this.emit('change', next)

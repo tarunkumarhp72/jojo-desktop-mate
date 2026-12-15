@@ -24,8 +24,10 @@ import {
   updateReminder,
   updateSettings
 } from './db'
+import { applyLaunchAtLogin, ensureAutoStart } from './autostart'
 import { engine } from './reminders'
 import { shiftService } from './shift'
+import { refreshTray } from './tray'
 import {
   applySizePreset,
   createSettingsWindow,
@@ -54,14 +56,6 @@ function broadcast(channel: string, payload: unknown): void {
 function avatarSend(channel: string, payload: unknown): void {
   const win = getAvatarWindow()
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
-}
-
-function applyLaunchAtLogin(enabled: boolean): void {
-  if (!app.isPackaged) return
-  app.setLoginItemSettings({
-    openAtLogin: enabled,
-    args: enabled ? ['--hidden'] : []
-  })
 }
 
 function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
@@ -143,6 +137,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.shiftStatus, () => shiftService.status())
   ipcMain.handle(IPC.shiftLogin, async (_event, payload: { email: string; password: string }) => {
     const status = await shiftService.login(payload.email, payload.password)
+    if (ensureAutoStart()) refreshTray()
     broadcast(IPC.settingsChanged, getSettings())
     return status
   })

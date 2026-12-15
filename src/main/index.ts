@@ -1,4 +1,5 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor } from 'electron'
+import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
@@ -24,6 +25,7 @@ if (!app.requestSingleInstanceLock()) {
     initDb()
     nativeTheme.themeSource = getSettings().theme ?? 'system'
     registerIpc()
+    ensureAutoStart()
     createTray()
 
     createAvatarWindow()
@@ -43,6 +45,9 @@ if (!app.requestSingleInstanceLock()) {
       engine.pause(1)
       shiftService.onSystemResume()
     })
+
+    // Win+L then password does not restart the app, so sync 3T whenever the user comes back.
+    powerMonitor.on('unlock-screen', () => shiftService.syncNow())
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createAvatarWindow()
