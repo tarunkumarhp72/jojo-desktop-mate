@@ -1,10 +1,11 @@
-import { Suspense, useRef, type ReactNode } from 'react'
+import { Suspense, useRef, type ReactNode, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
 import type { AppSettings, AvatarState } from '@shared/types'
 import { Character } from './GltfCharacter'
 import { ProceduralHuman } from './ProceduralHuman'
+import { SilhouetteProbe } from './SilhouetteProbe'
 
 function CameraRig({ subtle }: { subtle: boolean }) {
   const { camera, pointer } = useThree()
@@ -125,6 +126,8 @@ export interface AvatarStageProps {
   walkingDirection?: 'left' | 'right'
   avatarChoice?: AppSettings['avatarChoice']
   onReady?: () => void
+  cursor?: RefObject<{ x: number; y: number } | null>
+  onCursorOverAvatar?: (over: boolean) => void
 }
 
 export function AvatarStage({
@@ -133,7 +136,9 @@ export function AvatarStage({
   subtleMotion = true,
   walkingDirection = 'right',
   avatarChoice = 'girl',
-  onReady
+  onReady,
+  cursor,
+  onCursorOverAvatar
 }: AvatarStageProps) {
   return (
     <Canvas
@@ -157,6 +162,7 @@ export function AvatarStage({
         avatarChoice={avatarChoice}
         onReady={onReady}
       />
+      {cursor && onCursorOverAvatar && <SilhouetteProbe cursor={cursor} onChange={onCursorOverAvatar} />}
     </Canvas>
   )
 }

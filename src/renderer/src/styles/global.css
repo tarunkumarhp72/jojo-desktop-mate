@@ -118,6 +118,12 @@ html[data-theme='light'] ::-webkit-scrollbar-thumb:hover {
     text-rendering: optimizeLegibility;
   }
 
+  /* Tailwind 4 leaves buttons with the arrow cursor. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
   ::selection {
     background: rgb(59 130 246 / 0.3);
   }
@@ -148,10 +154,6 @@ html[data-theme='light'] ::-webkit-scrollbar-thumb:hover {
   .pm-glass {
     background: rgba(250, 250, 249, 0.97);
     border: 1px solid rgba(17, 17, 19, 0.14);
-    box-shadow:
-      0 14px 34px -10px rgba(0, 0, 0, 0.45),
-      0 0 0 1px rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(18px) saturate(130%);
   }
 
   .pm-card {
