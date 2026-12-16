@@ -2,7 +2,13 @@
 
 A lightweight 3D desktop health companion for Windows. It stays hidden while you work, walks onto the screen when it is time for a short break, and walks back off once you are done.
 
-Everything runs locally on your machine with SQLite storage. No accounts, no cloud sync, and no tracking.
+Reminders, settings and history stay on your machine in SQLite. There is no tracking and no account is needed. Linking a 3T attendance account is optional, and only then does jojo contact the 3T server.
+
+## Download
+
+**[Download jojo v1.0.0 for Windows](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.0.0/jojo-1.0.0-setup.exe)** (127 MB, Windows 10/11 x64) or see the [release page](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v1.0.0).
+
+Run the installer and follow the steps. It is not code-signed yet, so Windows may show "Windows protected your PC". If you downloaded it from the link above, choose **More info**, then **Run anyway**.
 
 > Default break intervals (such as 45 minutes for water or 20 minutes for eye rest) are general desk-work suggestions, not medical advice. You can edit or add your own tasks anytime.
 
@@ -10,31 +16,42 @@ Everything runs locally on your machine with SQLite storage. No accounts, no clo
 
 ## Screenshots
 
-### Analytics Overview
-![Overview Dashboard](docs/screenshots/overview.png)
+### Reminders on your desktop
 
-### Custom Reminders & Schedules
-![Reminders Panel](docs/screenshots/reminders.png)
+| Drink water | Eye break |
+| :---: | :---: |
+| <img src="docs/screenshots/boy-drink-water.png" alt="Casual Boy drinking from a bottle under a water reminder" width="360"> | <img src="docs/screenshots/boy-eye-break.png" alt="Casual Boy looking into the distance under an eye break reminder" width="360"> |
 
-### 3D Avatar Gallery
-![Avatar Gallery](docs/screenshots/avatars.png)
+### Overview
+![Overview with shift countdown, completion rate and habit chart](docs/screenshots/overview.png)
+
+### Reminders
+![Reminder list with interval sliders and spoken messages](docs/screenshots/reminders.png)
+
+### Working hours
+![General settings with 3T Biometric and Manual shift modes](docs/screenshots/working-hours.png)
+
+### Avatar gallery
+![Gallery of built-in avatars](docs/screenshots/avatars.png)
 
 ---
 
 ## What It Does
 
-- **5 built-in 3D avatars**: Choose between Girl, Vanguard Boy, Casual Boy, Cyber Bot, and Expressive Bot, or load your own Mixamo-compatible `.glb` file.
-- **10 companion animations**: Idle, walking, drinking water, stretching, standing up, talking, happy, eye break, sitting posture, and waving.
-- **Walking reminder flow**: Walks in from the bottom edge, shows a reminder card with **Done!** or **Remind me later**, and walks back off-screen when finished.
+- **7 built-in 3D avatars**: Choose between Remy, Girl, Vanguard Boy, Casual Boy, Cyber Bot, Expressive Bot, and Realistic Woman, or load your own Mixamo-compatible `.glb` file.
+- **10 companion animations**: Idle, walking, drinking water, stretching, standing up, talking, happy, eye break, sitting posture, and waving. Breathing, weight shifts and glances run on top so the avatar never freezes.
+- **Walking reminder flow**: Walks in from the bottom edge, shows a reminder card with **Done!** (or a countdown for timed breaks) and **Remind me later**, and walks back off-screen when finished.
 - **Custom reminder tasks**: Create your own break reminders, edit titles, descriptions, intervals, durations, animations, and spoken messages, or disable any built-in habit.
-- **Desktop-friendly controls**: Frameless transparent window, drag to move, bottom-left grip to resize, hover-only toolbar, click-through mode, corner snapping, and system tray menu.
-- **Working hours**: Reminders run for 9h 30m from your 3T punch-in, or in Manual mode from your first login of the day. Reminders missed while you are away are dropped, not queued.
+- **Desktop-friendly controls**: Frameless transparent window, drag to move, bottom-left grip to resize, hover-only toolbar, click-through mode, corner snapping, and system tray menu. Clicks beside the avatar go to the app behind it.
+- **Working hours**: Reminders run for 9h 30m from your 3T punch-in, or in Manual mode from your first login of the day. You can change today's hours in Settings. Reminders missed while you are away are dropped, not queued.
+- **Optional 3T attendance**: Shows today's punches, a shift countdown and monthly history. It syncs when you start the app or unlock the PC, at a limited rate.
+- **Start with Windows**: Launches in the tray when you sign in. Turned on once when you link 3T; switch it off anytime in Settings.
 
 ---
 
 ## Running Locally
 
-Requirements: Windows 10/11 (x64) and Node.js 20+.
+Requirements: Windows 10/11 (x64) and Node.js 22.12+.
 
 ```powershell
 npm install
@@ -74,6 +91,7 @@ src/
   preload/     Context bridge (window.pixelmate)
   shared/      Shared types, avatar catalog, defaults, IPC channel names
   renderer/    3D avatar window (Three.js / R3F) and Settings dashboard
-resources/     App and tray icons (generated by scripts/make-icons.mjs)
-scripts/       Blender animation scripts and GLB builders
+resources/     App and tray icons, installer image
+scripts/       Icon, installer image, Blender animation and GLB builders
+docs/          Screenshots and the Ubuntu build guide
 ```
