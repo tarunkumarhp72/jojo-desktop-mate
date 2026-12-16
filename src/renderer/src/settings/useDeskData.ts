@@ -29,6 +29,7 @@ export interface DeskData {
   loginShift: (email: string, password: string) => Promise<ShiftStatus>
   logoutShift: () => Promise<void>
   refreshShift: () => Promise<void>
+  setManualShift: (patch: { start?: string; end?: string }) => Promise<void>
   previewReminder: (id: ReminderId) => void
   play: (state: Parameters<typeof bridge.avatar.play>[0], message?: string) => void
   refreshModel: () => Promise<void>
@@ -146,6 +147,10 @@ export function useDeskData(): DeskData {
     setShift(await bridge.shift.refresh())
   }, [])
 
+  const setManualShift = useCallback(async (patch: { start?: string; end?: string }) => {
+    setShift(await bridge.shift.setManual(patch))
+  }, [])
+
   const previewReminder = useCallback((id: ReminderId) => {
     void bridge.reminders.fireNow(id)
   }, [])
@@ -193,6 +198,7 @@ export function useDeskData(): DeskData {
     loginShift,
     logoutShift,
     refreshShift,
+    setManualShift,
     previewReminder,
     play,
     refreshModel,

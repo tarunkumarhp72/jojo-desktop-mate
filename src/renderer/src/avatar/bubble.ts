@@ -7,6 +7,7 @@ export type BubbleModel =
       phase: 'prompt' | 'counting'
       total: number
       remaining: number
+      canSnooze: boolean
     }
   | {
       kind: 'note'
