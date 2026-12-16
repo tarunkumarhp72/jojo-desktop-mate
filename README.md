@@ -4,12 +4,12 @@
 
 # jojo
 
-**A 3D desktop companion for Windows that reminds you to take healthy breaks.**
+**A 3D desktop companion for Windows and Ubuntu that reminds you to take healthy breaks.**
 
 It stays hidden while you work, walks onto the screen when a break is due, and walks back off once you are done.
 
 [![Release](https://img.shields.io/github/v/release/tarunkumarhp72/jojo-desktop-mate?label=release&color=2ea44f)](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)](#download)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Ubuntu-0078D4)](#download)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![React](https://img.shields.io/badge/React-19-20232A?logo=react)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-3D-000000?logo=threedotjs)](https://threejs.org/)
@@ -27,13 +27,36 @@ It stays hidden while you work, walks onto the screen when a break is due, and w
 
 ## Download
 
-**[Download jojo v1.0.0 for Windows](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.0.0/jojo-1.0.0-setup.exe)** (127 MB, Windows 10/11 x64)
+Latest version: **v1.1.1** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v1.1.1))
+
+| System | File | Size |
+| :--- | :--- | :--- |
+| Windows 10/11 (x64) | [jojo-1.0.0-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.1.1/jojo-1.0.0-setup.exe) | 127 MB |
+| Ubuntu 22.04/24.04 (64-bit) | [jojo-1.0.0-amd64.deb](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.1.1/jojo-1.0.0-amd64.deb) | 115 MB |
+
+### Install on Windows
 
 1. Run the installer and follow the steps.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". If you downloaded it from the link above, choose **More info**, then **Run anyway**.
 3. jojo opens in the system tray. Pick an avatar and set your reminders in Settings.
 
-Release notes are on the [release page](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v1.0.0).
+### Install on Ubuntu / Linux
+
+Download and install the `.deb` package from a terminal:
+
+```bash
+wget https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.1.1/jojo-1.0.0-amd64.deb
+sudo apt update
+sudo apt install ./jojo-1.0.0-amd64.deb
+```
+
+Then open **jojo** from your apps menu. If you already downloaded the file in your browser, skip `wget` and run the other two commands from the folder it is in. You can also double-click the file to install it with Ubuntu App Center.
+
+To uninstall:
+
+```bash
+sudo apt remove jojo
+```
 
 ## Features
 
@@ -46,7 +69,7 @@ Release notes are on the [release page](https://github.com/tarunkumarhp72/jojo-d
 | **Stays out of the way** | Transparent window you can drag, resize and snap to corners. Clicks beside the avatar go to the app behind it. |
 | **Working hours** | Reminders run for 9h 30m from your 3T punch-in, or from your first login of the day in Manual mode. You can change today's hours. Reminders missed while you are away are dropped, not queued. |
 | **3T attendance** (optional) | Today's punches, a shift countdown and monthly history. Syncs when you start the app or unlock the PC, at a limited rate. |
-| **Start with Windows** | Launches in the tray when you sign in. Turned on once when you link 3T; switch it off anytime in Settings. |
+| **Start at login** | Launches in the tray when you sign in. Turned on once when you link 3T; switch it off anytime in Settings. |
 
 > [!NOTE]
 > Default intervals, such as 45 minutes for water or 20 minutes for eye rest, are general desk-work suggestions, not medical advice.
@@ -88,10 +111,21 @@ Found a bug or have an idea? [Open an issue](https://github.com/tarunkumarhp72/j
 
 ## Development
 
-Requirements: Windows 10/11 (x64) and Node.js 22.12+.
+Requirements: Node.js 22.12+ on Windows 10/11 (x64) or 64-bit Ubuntu.
+
+**Windows** (`main` branch)
 
 ```powershell
 git clone https://github.com/tarunkumarhp72/jojo-desktop-mate.git
+cd jojo-desktop-mate
+npm install
+npm run dev
+```
+
+**Ubuntu / Linux** ([`linux` branch](https://github.com/tarunkumarhp72/jojo-desktop-mate/tree/linux))
+
+```bash
+git clone -b linux https://github.com/tarunkumarhp72/jojo-desktop-mate.git
 cd jojo-desktop-mate
 npm install
 npm run dev
@@ -103,9 +137,10 @@ npm run dev
 | `npm run build` | Build the main, preload and renderer bundles into `out/` |
 | `npm run typecheck` | Run TypeScript checks for Node and browser targets |
 | `npm run preview:web` | Preview the UI in a browser at `http://localhost:5199` |
-| `npm run dist:win` | Build the Windows release package into `release/` |
+| `npm run dist:win` | Build the Windows installer into `release/` |
+| `npm run dist:linux` | Build the Ubuntu `.deb` package into `release/` (`linux` branch only) |
 
-To build for Ubuntu, follow [docs/UBUNTU_BUILD.md](docs/UBUNTU_BUILD.md).
+Background on the Ubuntu changes is in [docs/UBUNTU_BUILD.md](docs/UBUNTU_BUILD.md).
 
 ### Project structure
 
