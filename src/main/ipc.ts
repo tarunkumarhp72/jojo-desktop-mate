@@ -76,7 +76,7 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
   }
   if ('shiftMode' in patch) {
     broadcast(IPC.shiftChanged, shiftService.status(next))
-    if (next.shiftMode === 'biometric') void shiftService.refresh()
+    if (next.shiftMode === 'biometric') shiftService.syncNow()
   }
   broadcast(IPC.settingsChanged, next)
 }
@@ -123,7 +123,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.remindersFireNow, (_event, id: ReminderId) => {
     const reminder = engine.preview(id)
     if (!reminder) return
-    engine.fireReminder(reminder)
+    engine.fireReminder(reminder, true)
   })
 
   ipcMain.handle(IPC.statsGet, () => getStats())
@@ -146,7 +146,8 @@ export function registerIpc(): void {
     broadcast(IPC.settingsChanged, getSettings())
     return status
   })
-  ipcMain.handle(IPC.shiftRefresh, () => shiftService.refresh())
+  ipcMain.handle(IPC.shiftRefresh, () => shiftService.refreshFromUser())
+  ipcMain.handle(IPC.shiftManual, (_event, patch: { start?: string; end?: string }) => shiftService.setManualShift(patch))
 
   /* --------------------------------------------------------------- window */
   ipcMain.on(IPC.windowIgnoreMouse, (_event, ignore: boolean) => setIgnoreMouse(ignore))
@@ -211,6 +212,7 @@ export function registerIpc(): void {
 
   shiftService.on('change', (status) => {
     broadcast(IPC.shiftChanged, status)
+    broadcast(IPC.remindersStatusChanged, engine.status())
   })
   shiftService.start()
 }

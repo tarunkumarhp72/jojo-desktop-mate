@@ -115,8 +115,9 @@ function ShiftCountdownCard({
     }
   }
 
-  const punchInAt = shift?.punchInAt ?? null
-  const shiftEndAt = shift?.shiftEndAt ?? null
+  const manual = shift?.mode === 'manual'
+  const punchInAt = (manual ? shift.manualShift?.startAt : shift?.punchInAt) ?? null
+  const shiftEndAt = (manual ? shift.manualShift?.endAt : shift?.shiftEndAt) ?? null
   const shiftTotalMs = punchInAt && shiftEndAt ? Math.max(1, shiftEndAt - punchInAt) : 1
   const remainingMs = shiftEndAt ? Math.max(0, shiftEndAt - now) : 0
   const elapsedPct =
@@ -138,7 +139,7 @@ function ShiftCountdownCard({
     )
   }
 
-  if (!shift.connected) {
+  if (shift.mode === 'biometric' && !shift.connected) {
     return (
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
         <div className="flex items-start justify-between gap-3">
@@ -157,24 +158,19 @@ function ShiftCountdownCard({
     )
   }
 
-  if (shift?.mode !== 'biometric') {
-    return (
-      <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
-            <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">Manual schedule</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onOpenGeneral}>
-            Manage
-          </Button>
-        </div>
-        <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
-          Using manual quiet hours while 3T biometric tracking is paused.
-        </p>
-      </Card>
-    )
-  }
+  const action = !shift.connected ? (
+    <Button variant="solid" size="sm" className="shrink-0 whitespace-nowrap" onClick={onOpenLink3t}>
+      Link with 3T
+    </Button>
+  ) : manual ? (
+    <Button variant="ghost" size="sm" onClick={onOpenGeneral}>
+      Manage
+    </Button>
+  ) : (
+    <Button variant="ghost" size="sm" onClick={() => void handleSync()} disabled={syncing}>
+      {syncing ? 'Syncing…' : 'Sync'}
+    </Button>
+  )
 
   if (!punchInAt || !shiftEndAt) {
     return (
@@ -183,15 +179,17 @@ function ShiftCountdownCard({
           <div>
             <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
             <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
-              {shift.error ? 'Sync unavailable' : 'Waiting for punch-in'}
+              {manual ? 'Waiting for first login' : shift.error ? 'Sync unavailable' : 'Waiting for punch-in'}
             </p>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => void handleSync()} disabled={syncing}>
-            {syncing ? 'Syncing…' : 'Sync'}
-          </Button>
+          {action}
         </div>
         <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
-          {shift.error ? shift.error : `No punch-in yet for ${shift.date}. Starts 9h 30m window on first punch.`}
+          {manual
+            ? 'Your 9h 30m shift starts at your first login today.'
+            : shift.error
+              ? shift.error
+              : `No punch-in yet for ${shift.date}. Starts 9h 30m window on first punch.`}
         </p>
       </Card>
     )
@@ -213,16 +211,14 @@ function ShiftCountdownCard({
                   : { backgroundColor: '#34d39922', color: '#10b981' }
               }
             >
-              {ended ? 'Shift ended' : 'Active'}
+              {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
             </span>
           </div>
           <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
             {formatHms(remainingMs)}
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => void handleSync()} disabled={syncing}>
-          {syncing ? 'Syncing…' : 'Sync'}
-        </Button>
+        {action}
       </div>
 
       <div className="mt-3">
@@ -830,7 +826,7 @@ export function Overview({
                     </span>
                     <span className="flex shrink-0 items-center gap-2.5">
                       <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
-                        {paused ? 'paused' : mins !== null ? `in ${mins}m` : `${item.intervalMinutes}m`}
+                        {paused ? 'paused' : mins !== null ? `in ${mins}m` : `every ${item.intervalMinutes}m`}
                       </span>
                       <button
                         type="button"

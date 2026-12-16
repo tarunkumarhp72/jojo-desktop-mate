@@ -27,7 +27,8 @@ Everything runs locally on your machine with SQLite storage. No accounts, no clo
 - **10 companion animations**: Idle, walking, drinking water, stretching, standing up, talking, happy, eye break, sitting posture, and waving.
 - **Walking reminder flow**: Walks in from the bottom edge, shows a reminder card with **Done!** or **Remind me later**, and walks back off-screen when finished.
 - **Custom reminder tasks**: Create your own break reminders, edit titles, descriptions, intervals, durations, animations, and spoken messages, or disable any built-in habit.
-- **Desktop-friendly controls**: Frameless transparent window, drag to move, bottom-left grip to resize, hover-only toolbar, click-through mode, corner snapping, quiet hours, and system tray menu.
+- **Desktop-friendly controls**: Frameless transparent window, drag to move, bottom-left grip to resize, hover-only toolbar, click-through mode, corner snapping, and system tray menu.
+- **Working hours**: Reminders run for 9h 30m from your 3T punch-in, or in Manual mode from your first login of the day. Reminders missed while you are away are dropped, not queued.
 
 ---
 
@@ -47,6 +48,7 @@ Useful scripts:
 - `npm run typecheck` - Run TypeScript checks for Node and browser targets
 - `npm run preview:web` - Preview the UI in a browser at `http://localhost:5199`
 - `npm run dist:win` - Build the Windows release package into `release/`
+- [docs/UBUNTU_BUILD.md](docs/UBUNTU_BUILD.md) - What to change and run to build for Ubuntu
 
 ---
 

@@ -6,6 +6,7 @@ import type {
   DailyPoint,
   DayStats,
   EngineStatus,
+  ManualShift,
   ModelInfo,
   PixelmateApi,
   Reminder,
@@ -24,7 +25,7 @@ type Listener<T> = (payload: T) => void
  * Nothing here touches the real database.
  */
 export function createDemoBridge(): PixelmateApi {
-  const settings: AppSettings = { ...DEFAULT_SETTINGS, quietHours: { ...DEFAULT_SETTINGS.quietHours } }
+  const settings: AppSettings = { ...DEFAULT_SETTINGS }
   // `?avatar=woman` previews a specific gallery avatar in the browser.
   const avatarParam = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('avatar')
   if (avatarParam) settings.avatarChoice = avatarParam as AppSettings['avatarChoice']
@@ -50,6 +51,12 @@ export function createDemoBridge(): PixelmateApi {
     return `${y}-${m}-${day}`
   }
 
+  const DEMO_SHIFT_MS = (9 * 60 + 30) * 60_000
+  const demoManualShift = (): ManualShift => {
+    const startAt = Date.now() - 3600_000
+    return { startAt, endAt: startAt + DEMO_SHIFT_MS }
+  }
+
   let demoShift: ShiftStatus = {
     mode: settings.shiftMode,
     connected: false,
@@ -63,6 +70,7 @@ export function createDemoBridge(): PixelmateApi {
     date: dayKey(new Date()),
     punchInAt: null,
     shiftEndAt: null,
+    manualShift: demoManualShift(),
     todayPunches: [],
     monthlyShifts: [],
     phase: 'manual',
@@ -129,7 +137,8 @@ export function createDemoBridge(): PixelmateApi {
         animation: reminder.animation,
         durationSeconds: reminder.durationSeconds,
         intervalMinutes: reminder.intervalMinutes,
-        firedAt: Date.now()
+        firedAt: Date.now(),
+        canSnooze: true
       }
       fireListeners.forEach((listener) => listener(payload))
     }, 900)
@@ -198,7 +207,8 @@ export function createDemoBridge(): PixelmateApi {
           animation: reminder.animation,
           durationSeconds: reminder.durationSeconds,
           intervalMinutes: reminder.intervalMinutes,
-          firedAt: Date.now()
+          firedAt: Date.now(),
+          canSnooze: true
         }
         fireListeners.forEach((listener) => listener(payload))
       },
@@ -258,7 +268,8 @@ export function createDemoBridge(): PixelmateApi {
           email,
           date: today,
           punchInAt: start,
-          shiftEndAt: start + (9 * 60 + 30) * 60_000,
+          shiftEndAt: start + DEMO_SHIFT_MS,
+          manualShift: demoShift.manualShift,
           todayPunches,
           monthlyShifts: [
             {
@@ -300,6 +311,20 @@ export function createDemoBridge(): PixelmateApi {
         settings.biometricEmail = email
         settings.biometricPromptDismissed = true
         settingsListeners.forEach((l) => l({ ...settings }))
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      setManual: async ({ start, end }) => {
+        const at = (value: string): number => {
+          const [h, m] = value.split(':').map(Number)
+          return new Date().setHours(h, m, 0, 0)
+        }
+        const current = demoShift.manualShift ?? demoManualShift()
+        const startAt = start ? at(start) : current.startAt
+        demoShift = {
+          ...demoShift,
+          manualShift: { startAt, endAt: end ? at(end) : start ? startAt + DEMO_SHIFT_MS : current.endAt }
+        }
         shiftListeners.forEach((l) => l(demoShift))
         return demoShift
       },
