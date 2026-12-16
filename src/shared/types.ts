@@ -235,6 +235,7 @@ export interface PixelmateApi {
     setSizePreset: (preset: SizePreset) => void
     moveToCorner: (corner: Corner) => void
     snapToCorner: () => void
+    onCursorProbe: (cb: (point: { x: number; y: number } | null) => void) => () => void
   }
   model: {
     info: () => Promise<ModelInfo>

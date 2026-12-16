@@ -77,7 +77,8 @@ const api: PixelmateApi = {
     resizeEnd: () => ipcRenderer.send(IPC.windowResizeEnd),
     setSizePreset: (preset: SizePreset) => ipcRenderer.send(IPC.windowSizePreset, preset),
     moveToCorner: (corner: Corner) => ipcRenderer.send(IPC.windowCorner, corner),
-    snapToCorner: () => ipcRenderer.send(IPC.windowSnap)
+    snapToCorner: () => ipcRenderer.send(IPC.windowSnap),
+    onCursorProbe: subscribe<{ x: number; y: number } | null>(IPC.windowCursorProbe)
   },
   model: {
     info: () => ipcRenderer.invoke(IPC.modelInfo),

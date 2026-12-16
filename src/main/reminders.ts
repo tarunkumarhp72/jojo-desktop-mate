@@ -1,6 +1,6 @@
-import { powerMonitor } from 'electron'
 import type { EngineStatus, Reminder, ReminderFire, ReminderId } from '@shared/types'
 import { getSettings, listReminders, logEvent, readRuntime, updateSettings, writeRuntime } from './db'
+import { getSystemIdleSeconds, isUserActive } from './idle'
 import { shiftService } from './shift'
 
 type EngineEvent =
@@ -57,11 +57,11 @@ export class ReminderEngine {
     const now = Date.now()
     const settings = getSettings()
 
-    if (powerMonitor.getSystemIdleState(60) === 'active') shiftService.noteUserPresent()
+    if (isUserActive(60)) shiftService.noteUserPresent()
 
     if (settings.pausedUntil && settings.pausedUntil > now) return
     if (settings.pausedUntil) updateSettings({ pausedUntil: null })
-    if (powerMonitor.getSystemIdleTime() > IDLE_HOLD_SECONDS) return
+    if (getSystemIdleSeconds() > IDLE_HOLD_SECONDS) return
 
     const shift = shiftService.activeShift(settings)
     if (!shift) return
@@ -194,7 +194,7 @@ export class ReminderEngine {
     return {
       pausedUntil: settings.pausedUntil,
       nextFireAt,
-      idleMinutes: Math.round(powerMonitor.getSystemIdleTime() / 60)
+      idleMinutes: Math.round(getSystemIdleSeconds() / 60)
     }
   }
 

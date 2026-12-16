@@ -115,7 +115,14 @@ export function General({
       />
 
       <Card className="mb-4">
-        <Row title="Theme" hint="Follow your Windows appearance or choose White or Dark.">
+        <Row
+          title="Theme"
+          hint={
+            bridge.app.platform === 'linux'
+              ? 'Follow your system appearance or choose White or Dark.'
+              : 'Follow your Windows appearance or choose White or Dark.'
+          }
+        >
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
               [
@@ -374,7 +381,10 @@ export function General({
       </Card>
 
       <Card>
-        <Row title="Launch at Windows start" hint="Starts minimised to the tray when you sign in.">
+        <Row
+          title={bridge.app.platform === 'linux' ? 'Launch at login' : 'Launch at Windows start'}
+          hint="Starts minimised to the tray when you sign in."
+        >
           <Toggle
             checked={settings.launchAtLogin}
             label="Launch at login"

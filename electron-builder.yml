@@ -50,3 +50,22 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: jojo
   runAfterFinish: true
+
+linux:
+  target:
+    - target: deb
+      arch: [x64]
+  icon: resources/icon.png
+  category: Utility
+  maintainer: tarunkumar <tarunkumarhp72@gmail.com>
+  synopsis: 3D desk health companion
+  executableName: jojo
+  executableArgs: ['--ozone-platform=x11']
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  files:
+    - package.json   # needed: a list of only exclusions packs the whole project
+    - '!node_modules/better-sqlite3/prebuilds/{darwin,win32,linuxmusl}-*.node'
+    - '!node_modules/better-sqlite3/prebuilds/linux-arm64.node'
+
+deb:
+  compression: xz

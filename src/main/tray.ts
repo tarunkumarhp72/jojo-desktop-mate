@@ -94,7 +94,7 @@ export function refreshTray(): void {
       }))
     },
     {
-      label: 'Launch at Windows start',
+      label: process.platform === 'linux' ? 'Launch at login' : 'Launch at Windows start',
       type: 'checkbox',
       checked: settings.launchAtLogin,
       click: (item) => {
