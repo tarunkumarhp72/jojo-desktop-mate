@@ -86,7 +86,7 @@ export function SpeechBubble({ bubble, name, canCountDown, onPrimary, onDefer, o
             </div>
             <button
               type="button"
-              onClick={onPrimary}
+              onClick={onDismiss}
               className="pm-focus shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-600 transition hover:bg-zinc-900/8 hover:text-zinc-950"
             >
               Skip
@@ -101,13 +101,15 @@ export function SpeechBubble({ bubble, name, canCountDown, onPrimary, onDefer, o
             >
               {canCountDown ? `Start ${bubble.total}s` : 'Done!'}
             </button>
-            <button
-              type="button"
-              onClick={onDefer}
-              className="pm-focus rounded-[10px] px-2.5 py-[6px] text-[11.5px] font-medium text-zinc-600 transition hover:bg-zinc-900/8 hover:text-zinc-950"
-            >
-              Remind me later
-            </button>
+            {bubble.canSnooze && (
+              <button
+                type="button"
+                onClick={onDefer}
+                className="pm-focus rounded-[10px] px-2.5 py-[6px] text-[11.5px] font-medium text-zinc-600 transition hover:bg-zinc-900/8 hover:text-zinc-950"
+              >
+                Remind me later
+              </button>
+            )}
           </div>
         ) : (
           <div className="mt-2.5 flex items-center gap-1.5">

@@ -1,6 +1,7 @@
 import { Menu, Tray, app, nativeImage } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { AppSettings, AvatarState } from '@shared/types'
+import { applyLaunchAtLogin } from './autostart'
 import { getSettings, updateSettings } from './db'
 import { engine } from './reminders'
 import {
@@ -37,7 +38,7 @@ export function refreshTray(): void {
 
   const menu = Menu.buildFromTemplate([
     {
-      label: avatar?.isVisible() ? 'Hide jojo-desktop-mate' : 'Show jojo-desktop-mate',
+      label: avatar?.isVisible() ? 'Hide jojo' : 'Show jojo',
       click: () => {
         if (!getAvatarWindow()) createAvatarWindow()
         else toggleAvatar()
@@ -98,21 +99,19 @@ export function refreshTray(): void {
       checked: settings.launchAtLogin,
       click: (item) => {
         updateSettings({ launchAtLogin: item.checked })
-        if (app.isPackaged) {
-          app.setLoginItemSettings({ openAtLogin: item.checked, args: item.checked ? ['--hidden'] : [] })
-        }
+        applyLaunchAtLogin(item.checked)
         getAvatarWindow()?.webContents.send(IPC.settingsChanged, getSettings())
         refreshTray()
       }
     },
     { type: 'separator' },
     { label: 'Settings…', click: () => createSettingsWindow() },
-    { label: 'Quit jojo-desktop-mate', click: () => app.quit() }
+    { label: 'Quit jojo', click: () => app.quit() }
   ])
 
   tray.setContextMenu(menu)
   tray.setToolTip(
-    settings.pausedUntil ? 'jojo-desktop-mate (paused)' : `jojo-desktop-mate — ${settings.companionName}`
+    settings.pausedUntil ? 'jojo (paused)' : `jojo — ${settings.companionName}`
   )
 }
 

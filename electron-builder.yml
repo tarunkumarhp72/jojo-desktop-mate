@@ -1,6 +1,6 @@
-appId: com.jojo-desktop-mate.app
-productName: jojo-desktop-mate
-copyright: Copyright © 2026 jojo-desktop-mate
+appId: com.jojo.app
+productName: jojo
+copyright: Copyright © 2026 jojo
 
 directories:
   buildResources: resources
@@ -10,6 +10,12 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+  # C source, only needed to compile better-sqlite3.
+  - '!node_modules/better-sqlite3/{deps,src}/**'
+
+# Chromium's own menus and dialogs; jojo's text is English.
+electronLanguages:
+  - en-US
 
 asarUnpack:
   - '**/*.node'
@@ -25,14 +31,22 @@ win:
     - target: nsis
       arch: [x64]
   icon: resources/icon.png
+  # better-sqlite3 ships a binary per platform; Windows x64 needs one.
+  files:
+    # A list of only exclusions would pack the whole project.
+    - package.json
+    - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node'
+    - '!node_modules/better-sqlite3/prebuilds/win32-arm64.node'
   artifactName: ${productName}-${version}-setup.${ext}
 
 nsis:
   oneClick: false
   perMachine: false
   allowElevation: true
+  installerSidebar: resources/installerSidebar.bmp
+  uninstallerSidebar: resources/installerSidebar.bmp
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: jojo-desktop-mate
+  shortcutName: jojo
   runAfterFinish: true
