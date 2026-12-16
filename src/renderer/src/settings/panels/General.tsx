@@ -30,6 +30,43 @@ function formatDurationHm(duration: number | null): string {
   return `${Number(hStr)}h ${mStr}m`
 }
 
+function toTimeInput(ms: number): string {
+  const d = new Date(ms)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function ManualShiftRow({ data }: { data: DeskData }) {
+  const manual = data.shift?.manualShift ?? null
+  return (
+    <>
+      <Row
+        title="Today's working hours"
+        hint="Starts at your first login of the day. Reminders run only during these hours. Changes apply to today only."
+      />
+      {manual ? (
+        <div className="flex items-center gap-2 px-4 pb-4">
+          <TimeField
+            label="Shift start"
+            value={toTimeInput(manual.startAt)}
+            onCommit={(start) => void data.setManualShift({ start })}
+          />
+          <span className="text-[length:var(--fs-hint)] text-sand-500">to</span>
+          <TimeField
+            label="Shift end"
+            value={toTimeInput(manual.endAt)}
+            onCommit={(end) => void data.setManualShift({ end })}
+          />
+          <span className="ml-2 text-[length:var(--fs-micro)] text-sand-500">
+            {formatShiftClock(manual.startAt)} until {formatShiftClock(manual.endAt)}
+          </span>
+        </div>
+      ) : (
+        <p className="px-4 pb-4 text-[length:var(--fs-hint)] text-sand-500">Waiting for your first login today.</p>
+      )}
+    </>
+  )
+}
+
 export function General({
   data,
   settings
@@ -74,7 +111,7 @@ export function General({
     <>
       <PanelHeader
         title="General"
-        description="Theme, startup, quiet hours, sound and stored data. The app keeps running in the system tray."
+        description="Theme, startup, working hours, sound and stored data. The app keeps running in the system tray."
       />
 
       <Card className="mb-4">
@@ -108,7 +145,7 @@ export function General({
       <Card className="mb-4">
         <Row
           title="Shift schedule"
-          hint="Auto-start reminders on today's first 3T biometric punch-in (+9h 30m shift), or use static quiet hours."
+          hint="Auto-start reminders on today's first 3T biometric punch-in, or from your first login (Manual). Both run 9h 30m."
         >
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
@@ -332,34 +369,7 @@ export function General({
             )}
           </div>
         ) : (
-          <>
-            <Row
-              title="Quiet hours"
-              hint="No nudges during this window. Overnight ranges work too."
-            >
-              <Toggle
-                checked={settings.quietHours.enabled}
-                label="Quiet hours"
-                onChange={(enabled) =>
-                  void data.updateSettings({ quietHours: { ...settings.quietHours, enabled } })
-                }
-              />
-            </Row>
-            <div className={`flex items-center gap-2 px-4 pb-4 transition-opacity ${settings.quietHours.enabled ? '' : 'pointer-events-none opacity-40'}`}>
-              <TimeField
-                value={settings.quietHours.start}
-                onChange={(start) => void data.updateSettings({ quietHours: { ...settings.quietHours, start } })}
-              />
-              <span className="text-[length:var(--fs-hint)] text-sand-500">to</span>
-              <TimeField
-                value={settings.quietHours.end}
-                onChange={(end) => void data.updateSettings({ quietHours: { ...settings.quietHours, end } })}
-              />
-              <span className="ml-2 text-[length:var(--fs-micro)] text-sand-500">
-                {settings.quietHours.start} until {settings.quietHours.end}
-              </span>
-            </div>
-          </>
+          <ManualShiftRow data={data} />
         )}
       </Card>
 
