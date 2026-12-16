@@ -20,7 +20,7 @@ Run the installer and follow the steps. It is not code-signed yet, so Windows ma
 
 | Drink water | Eye break |
 | :---: | :---: |
-| <img src="docs/screenshots/boy-drink-water.png" alt="Casual Boy drinking from a bottle under a water reminder" width="360"> | <img src="docs/screenshots/boy-eye-break.png" alt="Casual Boy looking into the distance under an eye break reminder" width="360"> |
+| <img src="docs/screenshots/boy-drink-water.png" alt="Casual Boy facing forward with a water bottle under a water reminder" width="360"> | <img src="docs/screenshots/boy-eye-break.png" alt="Casual Boy standing straight and facing forward under an eye break reminder" width="360"> |
 
 ### Overview
 ![Overview with shift countdown, completion rate and habit chart](docs/screenshots/overview.png)
