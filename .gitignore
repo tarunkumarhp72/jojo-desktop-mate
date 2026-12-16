@@ -44,3 +44,11 @@ skills-lock.json
 new-avatar-content - 2/
 *.fbx
 *.zip
+
+# Installers and packages: too large for git, share them through GitHub Releases
+*.exe
+*.blockmap
+*.7z
+*.msi
+*.deb
+*.AppImage

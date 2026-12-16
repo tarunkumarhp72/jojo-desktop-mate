@@ -1,10 +1,11 @@
-import { Suspense, useRef, type ReactNode } from 'react'
+import { Suspense, useRef, type ReactNode, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
 import type { AppSettings, AvatarState } from '@shared/types'
 import { Character } from './GltfCharacter'
 import { ProceduralHuman } from './ProceduralHuman'
+import { SilhouetteProbe } from './SilhouetteProbe'
 
 function CameraRig({ subtle }: { subtle: boolean }) {
   const { camera, pointer } = useThree()
@@ -73,13 +74,15 @@ function SceneContents({
   modelSource,
   subtle,
   walkingDirection,
-  avatarChoice
+  avatarChoice,
+  onReady
 }: {
   state: AvatarState
   modelSource: AppSettings['modelSource']
   subtle: boolean
   walkingDirection: 'left' | 'right'
   avatarChoice: AppSettings['avatarChoice']
+  onReady?: () => void
 }) {
   return (
     <>
@@ -89,7 +92,7 @@ function SceneContents({
       <group position={[0, 0, 0]}>
         <CharacterFacing state={state} direction={walkingDirection}>
           <Suspense fallback={<ProceduralHuman state={state} />}>
-            <Character state={state} modelSource={modelSource} avatarChoice={avatarChoice} />
+            <Character state={state} modelSource={modelSource} avatarChoice={avatarChoice} onReady={onReady} />
           </Suspense>
         </CharacterFacing>
       </group>
@@ -122,9 +125,21 @@ export interface AvatarStageProps {
   subtleMotion?: boolean
   walkingDirection?: 'left' | 'right'
   avatarChoice?: AppSettings['avatarChoice']
+  onReady?: () => void
+  cursor?: RefObject<{ x: number; y: number } | null>
+  onCursorOverAvatar?: (over: boolean) => void
 }
 
-export function AvatarStage({ state, modelSource, subtleMotion = true, walkingDirection = 'right', avatarChoice = 'girl' }: AvatarStageProps) {
+export function AvatarStage({
+  state,
+  modelSource,
+  subtleMotion = true,
+  walkingDirection = 'right',
+  avatarChoice = 'girl',
+  onReady,
+  cursor,
+  onCursorOverAvatar
+}: AvatarStageProps) {
   return (
     <Canvas
       dpr={[1, 2]}
@@ -139,7 +154,15 @@ export function AvatarStage({ state, modelSource, subtleMotion = true, walkingDi
       }}
       style={{ pointerEvents: 'none' }}
     >
-      <SceneContents state={state} modelSource={modelSource} subtle={subtleMotion} walkingDirection={walkingDirection} avatarChoice={avatarChoice} />
+      <SceneContents
+        state={state}
+        modelSource={modelSource}
+        subtle={subtleMotion}
+        walkingDirection={walkingDirection}
+        avatarChoice={avatarChoice}
+        onReady={onReady}
+      />
+      {cursor && onCursorOverAvatar && <SilhouetteProbe cursor={cursor} onChange={onCursorOverAvatar} />}
     </Canvas>
   )
 }
