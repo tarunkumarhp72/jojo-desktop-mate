@@ -1,9 +1,9 @@
 {
-  "name": "jojo-desktop-mate",
+  "name": "jojo",
   "version": "1.0.0",
-  "description": "jojo-desktop-mate - Your Personal 3D Health Companion",
+  "description": "jojo - Your Personal 3D Health Companion",
   "main": "./out/main/index.js",
-  "author": "jojo-desktop-mate",
+  "author": "jojo",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -22,13 +22,12 @@
     "build:avatar:boy": "blender -b -P scripts/blender/build_boy_animations.py"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "^9.3.0",
-    "better-sqlite3": "^13.2.0",
-    "three": "^0.180.0"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.18.0",
@@ -42,6 +41,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwindcss": "^4.3.5",
+    "three": "^0.180.0",
     "typescript": "^5.9.0",
     "vite": "^7.1.0"
   }

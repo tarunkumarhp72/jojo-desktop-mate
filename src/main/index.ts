@@ -1,4 +1,5 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor } from 'electron'
+import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
@@ -17,13 +18,14 @@ if (!app.requestSingleInstanceLock()) {
     else createAvatarWindow()
   })
 
-  app.setName('jojo-desktop-mate')
-  app.setAppUserModelId('com.jojo-desktop-mate.app')
+  app.setName('jojo')
+  app.setAppUserModelId('com.jojo.app')
 
   app.whenReady().then(() => {
     initDb()
     nativeTheme.themeSource = getSettings().theme ?? 'system'
     registerIpc()
+    ensureAutoStart()
     createTray()
 
     createAvatarWindow()
@@ -41,8 +43,11 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on('resume', () => {
       // Windows resuming from sleep should not immediately bombard the user.
       engine.pause(1)
-      if (getSettings().shiftMode === 'biometric') void shiftService.refresh()
+      shiftService.onSystemResume()
     })
+
+    // Win+L then password does not restart the app, so sync 3T whenever the user comes back.
+    powerMonitor.on('unlock-screen', () => shiftService.syncNow())
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createAvatarWindow()
@@ -59,6 +64,6 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   process.on('uncaughtException', (error) => {
-    console.error('[jojo-desktop-mate] uncaught exception', error)
+    console.error('[jojo] uncaught exception', error)
   })
 }

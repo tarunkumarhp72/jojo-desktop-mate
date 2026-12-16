@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { app, safeStorage } from 'electron'
-import type { AppSettings, ShiftPhase, ShiftStatus } from '@shared/types'
+import { app, powerMonitor, safeStorage } from 'electron'
+import type { AppSettings, DailyShiftRecord, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
 import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
+import { SHIFT_DURATION_MS, editManualShift, getManualShift, startManualShiftIfNeeded } from './manual-shift'
 
 const API_BASE = 'https://3tapi.csgroupdevhub.com'
 const API_KEY = 'REMOVED-3T-KEY'
@@ -10,8 +11,23 @@ const REFERER = 'https://3t.csgroupdevhub.com/'
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
 
-/** 9 hours 30 minutes in milliseconds */
-export const SHIFT_DURATION_MS = (9 * 60 + 30) * 60_000
+/** Daily biometric attendance cron window (08:00 AM to 03:00 PM local time, every 15 minutes) */
+export const BIOMETRIC_CRON_START_HOUR = 8
+export const BIOMETRIC_CRON_END_HOUR = 15
+export const BIOMETRIC_POLL_INTERVAL_MS = 15 * 60_000
+
+/** Spreads scheduled checks so every PC does not reach 3T in the same second. */
+const POLL_JITTER_MS = 3 * 60_000
+/** Least time between automatic syncs while the punch-in is still missing, and once it is known. */
+const SYNC_GAP_WAITING_MS = 5 * 60_000
+const SYNC_GAP_PUNCHED_MS = 30 * 60_000
+/** Repeated clicks on "Sync now" inside this window share one sync. */
+const MANUAL_SYNC_GAP_MS = 15_000
+/** Wi-Fi is often still connecting right after sign-in, so an unreachable server is retried. */
+const OFFLINE_RETRY_DELAYS_MS = [10_000, 30_000, 60_000, 120_000]
+const REQUEST_TIMEOUT_MS = 30_000
+/** No keyboard or mouse for this long counts as away. */
+const IDLE_SECONDS = 600
 
 const RUNTIME_AUTH_KEY = 'shift.auth'
 const RUNTIME_CACHE_KEY = 'shift.cache'
@@ -24,12 +40,17 @@ interface StoredShiftAuth {
   employeeName?: string
   employeeNumber?: string
   departmentId?: string
+  designation?: string
+  departmentName?: string
+  profileImage?: string
 }
 
 interface StoredShiftCache {
   date: string
   punchInAt: number | null
   shiftEndAt: number | null
+  todayPunches?: ShiftPunch[]
+  monthlyShifts?: DailyShiftRecord[]
   lastSyncedAt: number | null
 }
 
@@ -47,6 +68,9 @@ interface UserDetailsResponse {
       email?: string
       employeeNumber?: string
       departmentId?: string | number
+      departmentName?: string
+      designation?: string
+      profileImage?: string
     }
   }
 }
@@ -60,6 +84,7 @@ interface AttendanceDetail {
   attendanceDate?: string
   inTime?: string
   outTime?: string
+  duration?: number
   punchRecords?: PunchRecord[]
 }
 
@@ -99,6 +124,30 @@ function parseIsoLocalTime(isoStr: string): number | null {
   return parseLocalDateTime(m[1], m[2])
 }
 
+function isoTimePart(isoStr: string | undefined): string | null {
+  if (typeof isoStr !== 'string') return null
+  const m = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})/.exec(isoStr.trim())
+  return m ? m[1] : null
+}
+
+function formatEpochHms(ms: number): string {
+  const d = new Date(ms)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  const ss = String(d.getSeconds()).padStart(2, '0')
+  return `${hh}:${mm}:${ss}`
+}
+
+function normalizePunches(records: PunchRecord[] | undefined): ShiftPunch[] {
+  return (records ?? [])
+    .filter((p) => typeof p.authTime === 'string' && p.authTime.trim().length > 0)
+    .map((p) => ({
+      direction: (p.direction ?? '').trim().toLowerCase() || 'in',
+      authTime: p.authTime!.trim()
+    }))
+    .sort((a, b) => a.authTime.localeCompare(b.authTime))
+}
+
 export function extractFirstPunchIn(
   attendanceDetails: AttendanceDetail[] | undefined,
   dateKey: string
@@ -109,10 +158,9 @@ export function extractFirstPunchIn(
   )
   if (!dayRecord) return null
 
-  const inPunches = (dayRecord.punchRecords ?? [])
-    .filter((p) => p.direction?.toLowerCase() === 'in' && typeof p.authTime === 'string' && p.authTime.trim().length > 0)
-    .map((p) => p.authTime!.trim())
-    .sort((a, b) => a.localeCompare(b))
+  const inPunches = normalizePunches(dayRecord.punchRecords)
+    .filter((p) => p.direction === 'in')
+    .map((p) => p.authTime)
 
   let punchInAt: number | null = null
   if (inPunches.length > 0) {
@@ -127,6 +175,41 @@ export function extractFirstPunchIn(
     punchInAt,
     shiftEndAt: punchInAt + SHIFT_DURATION_MS
   }
+}
+
+export function extractShiftHistory(
+  attendanceDetails: AttendanceDetail[] | undefined,
+  dateKey: string
+): { todayPunches: ShiftPunch[]; monthlyShifts: DailyShiftRecord[] } {
+  if (!attendanceDetails?.length) return { todayPunches: [], monthlyShifts: [] }
+
+  const monthlyShifts: DailyShiftRecord[] = []
+  for (const item of attendanceDetails) {
+    if (typeof item.attendanceDate !== 'string' || item.attendanceDate.length < 10) continue
+    const dayDate = item.attendanceDate.slice(0, 10)
+    const punches = normalizePunches(item.punchRecords)
+    const firstInTime = punches.find((p) => p.direction === 'in')?.authTime ?? isoTimePart(item.inTime)
+    const lastPunch = punches[punches.length - 1]
+    const lastOutFromRecords = [...punches].reverse().find((p) => p.direction === 'out')?.authTime ?? null
+    const outTime =
+      lastPunch?.direction === 'in' ? null : (lastOutFromRecords ?? isoTimePart(item.outTime))
+
+    const firstInMs = firstInTime ? parseLocalDateTime(dayDate, firstInTime) : null
+    const shiftEndTime = firstInMs !== null ? formatEpochHms(firstInMs + SHIFT_DURATION_MS) : null
+
+    monthlyShifts.push({
+      date: dayDate,
+      inTime: firstInTime,
+      outTime,
+      shiftEndTime,
+      duration: typeof item.duration === 'number' && Number.isFinite(item.duration) ? item.duration : null,
+      punches
+    })
+  }
+
+  monthlyShifts.sort((a, b) => b.date.localeCompare(a.date))
+  const todayPunches = monthlyShifts.find((s) => s.date === dateKey)?.punches ?? []
+  return { todayPunches, monthlyShifts }
 }
 
 function encryptSecret(plain: string): Pick<StoredShiftAuth, 'passwordEnc' | 'passwordPlain'> {
@@ -203,14 +286,19 @@ export function extractApiError(parsed: unknown, httpStatus?: number): string {
   return httpStatus ? `3T request failed (${httpStatus})` : '3T authentication failed'
 }
 
+class OfflineError extends Error {}
+
 async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   let res: Response
+  let text: string
   try {
-    res = await fetch(url, init)
-  } catch {
-    throw new Error('Could not reach 3T server. Please check your internet connection.')
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    text = await res.text()
+  } catch (err) {
+    // A server that is slow to answer must not be hit again by the quick offline retries.
+    if (err instanceof Error && err.name === 'TimeoutError') throw new Error('3T took too long to respond.')
+    throw new OfflineError('Could not reach 3T server. Please check your internet connection.')
   }
-  const text = await res.text()
   let parsed: T | null = null
   try {
     parsed = text ? (JSON.parse(text) as T) : null
@@ -224,14 +312,34 @@ async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   return parsed
 }
 
+const PASSWORD_SALT_SUFFIX = '$%^IgrdFGh(&^R!@#$T+LjUG'
+
+export function encrypt3tPassword(plain: string): string {
+  if (plain.startsWith('H&6d') && plain.endsWith('#wD') && plain.includes('-')) return plain
+  const b64 = Buffer.from(`${plain}${PASSWORD_SALT_SUFFIX}`, 'utf8').toString('base64')
+  const reversed = `0${b64}`.split('').reverse().join('')
+  const pattern = [4, 5, 6]
+  const chunks: string[] = []
+  let i = 0
+  let p = 0
+  while (i < reversed.length) {
+    const size = pattern[p % pattern.length]
+    chunks.push(reversed.slice(i, i + size))
+    i += size
+    p += 1
+  }
+  return `H&6d${chunks.join('-')}#wD`
+}
+
 async function apiLogin(email: string, password: string): Promise<string> {
+  const encryptedPassword = encrypt3tPassword(password)
   const data = await fetchJson<LoginResponse>(`${API_BASE}/api/Account/Login`, {
     method: 'POST',
     headers: {
       ...baseHeaders(),
       'content-type': 'application/json; charset=utf-8'
     },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ email, password: encryptedPassword })
   })
   const token = data.model?.token
   if (!token) {
@@ -245,6 +353,9 @@ async function apiGetUserDetails(token: string): Promise<{
   employeeName: string
   employeeNumber: string
   departmentId: string
+  designation: string | null
+  departmentName: string | null
+  profileImage: string | null
   email: string
 }> {
   const data = await fetchJson<UserDetailsResponse>(`${API_BASE}/api/UserProfile/GetUserDetails`, {
@@ -260,6 +371,9 @@ async function apiGetUserDetails(token: string): Promise<{
     employeeName: fullName || p.email || p.employeeNumber,
     employeeNumber: String(p.employeeNumber),
     departmentId: String(p.departmentId),
+    designation: p.designation?.trim() || null,
+    departmentName: p.departmentName?.trim() || null,
+    profileImage: p.profileImage?.trim() || null,
     email: p.email ?? ''
   }
 }
@@ -286,31 +400,182 @@ async function apiGetBiometric(
   return record?.attendanceDetails ?? []
 }
 
+export function isJwtExpired(
+  token: string | undefined,
+  bufferMs = 120_000,
+  nowMs = Date.now()
+): boolean {
+  if (!token) return true
+  const parts = token.split('.')
+  if (parts.length < 2 || !parts[1]) return true
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8')
+    const payload = JSON.parse(json) as { exp?: unknown }
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return nowMs + bufferMs >= payload.exp * 1000
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+export function isProfileImageExpiring(
+  url: string | undefined,
+  bufferMs = 30 * 60_000,
+  nowMs = Date.now()
+): boolean {
+  if (!url) return false
+  try {
+    const se = new URL(url).searchParams.get('se')
+    if (!se) return false
+    const expMs = Date.parse(se)
+    if (!Number.isFinite(expMs)) return false
+    return nowMs + bufferMs >= expMs
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Computes the next biometric attendance check inside the 08:00 AM - 03:00 PM window.
+ * Stops polling for the rest of the day once today's first punch-in is recorded or after 03:00 PM.
+ */
+export function computeNextBiometricPoll(
+  nowMs: number,
+  hasTodayPunchIn: boolean
+): { pollNow: boolean; delayMs: number } {
+  const d = new Date(nowMs)
+  const y = d.getFullYear()
+  const m = d.getMonth()
+  const day = d.getDate()
+  const startToday = new Date(y, m, day, BIOMETRIC_CRON_START_HOUR, 0, 0, 0).getTime()
+  const endToday = new Date(y, m, day, BIOMETRIC_CRON_END_HOUR, 0, 0, 0).getTime()
+  const nextMorning = new Date(y, m, day + 1, BIOMETRIC_CRON_START_HOUR, 0, 0, 0).getTime()
+
+  if (hasTodayPunchIn) {
+    return { pollNow: false, delayMs: Math.max(60_000, nextMorning - nowMs) }
+  }
+  if (nowMs < startToday) {
+    return { pollNow: false, delayMs: Math.max(1_000, startToday - nowMs) }
+  }
+  if (nowMs > endToday) {
+    return { pollNow: false, delayMs: Math.max(60_000, nextMorning - nowMs) }
+  }
+
+  const candidate = nowMs + BIOMETRIC_POLL_INTERVAL_MS
+  if (candidate <= endToday) {
+    return { pollNow: true, delayMs: BIOMETRIC_POLL_INTERVAL_MS }
+  }
+  if (nowMs < endToday - 5_000) {
+    return { pollNow: true, delayMs: endToday - nowMs }
+  }
+  return { pollNow: true, delayMs: Math.max(60_000, nextMorning - nowMs) }
+}
+
 export class ShiftService extends EventEmitter {
   private pollTimer: NodeJS.Timeout | null = null
   private phaseTimer: NodeJS.Timeout | null = null
   private syncing: Promise<ShiftStatus> | null = null
   private lastError: string | null = null
+  private retryTimer: NodeJS.Timeout | null = null
+  private offline = false
+  private lastAttemptAt = 0
   private lastEmittedPhase: ShiftPhase | null = null
+  private lastKnownDate = localDateKey()
 
   start(): void {
+    this.lastKnownDate = localDateKey()
     this.scheduleNextPoll()
     this.phaseTimer = setInterval(() => {
+      const today = localDateKey()
+      const dateChanged = today !== this.lastKnownDate
+      if (dateChanged) {
+        this.lastKnownDate = today
+      }
       const current = this.status()
-      if (this.lastEmittedPhase !== null && current.phase !== this.lastEmittedPhase) {
+      if (dateChanged || (this.lastEmittedPhase !== null && current.phase !== this.lastEmittedPhase)) {
         this.emit('change', current)
       }
       this.lastEmittedPhase = current.phase
+      if (dateChanged) {
+        this.scheduleNextPoll()
+      }
     }, 15_000)
 
-    const auth = this.readAuth()
-    const settings = getSettings()
-    if (auth && settings.shiftMode === 'biometric') {
-      void this.refresh()
-    }
+    this.syncNow()
+  }
+
+  /** Sync because the user just arrived (app start, screen unlock, switching to 3T), unless the data is still fresh. */
+  syncNow(): void {
+    const cache = this.readCache()
+    const today = cache?.date === localDateKey() ? cache : null
+    // The cache survives a restart, so reopening the app does not cost another request.
+    const sinceLast = Date.now() - Math.max(this.lastAttemptAt, today?.lastSyncedAt ?? 0)
+    const gap = today?.punchInAt ? SYNC_GAP_PUNCHED_MS : SYNC_GAP_WAITING_MS
+    if (!this.offline && sinceLast >= 0 && sinceLast < gap) return
+    void this.syncWithRetry(0)
+  }
+
+  private async syncWithRetry(attempt: number): Promise<void> {
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    if (!this.readAuth() || getSettings().shiftMode !== 'biometric') return
+    await this.autoRefresh()
+    if (!this.offline || attempt >= OFFLINE_RETRY_DELAYS_MS.length) return
+    // An unlock during the request may already have queued a retry.
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = setTimeout(() => void this.syncWithRetry(attempt + 1), OFFLINE_RETRY_DELAYS_MS[attempt])
+  }
+
+  onSystemResume(): void {
+    // Windows also wakes by itself at night; only sync when someone is there.
+    if (powerMonitor.getSystemIdleState(IDLE_SECONDS) === 'active') this.syncNow()
+    this.scheduleNextPoll()
+  }
+
+  /** Profile details rarely change: ask for them on the first sync of the day only, so later ones cost one request. */
+  private autoRefresh(): Promise<ShiftStatus> {
+    return this.refresh(this.readCache()?.date === localDateKey())
+  }
+
+  /** "Sync now" in the settings window. */
+  async refreshFromUser(): Promise<ShiftStatus> {
+    const sinceLast = Date.now() - this.lastAttemptAt
+    if (!this.offline && sinceLast >= 0 && sinceLast < MANUAL_SYNC_GAP_MS) return this.status()
+    return this.refresh()
+  }
+
+  /** The first login of the day starts the manual shift. Recorded in 3T mode too, so switching modes keeps it. */
+  noteUserPresent(): void {
+    if (startManualShiftIfNeeded()) this.emit('change', this.status())
+  }
+
+  setManualShift(patch: { start?: string; end?: string }): ShiftStatus {
+    editManualShift(patch)
+    const next = this.status()
+    this.emit('change', next)
+    return next
+  }
+
+  /** The shift reminders run in right now, or null outside working hours. */
+  activeShift(settings: AppSettings = getSettings()): ManualShift | null {
+    const status = this.status(settings)
+    const shift =
+      settings.shiftMode === 'manual'
+        ? status.manualShift
+        : status.connected && status.punchInAt !== null && status.shiftEndAt !== null
+          ? { startAt: status.punchInAt, endAt: status.shiftEndAt }
+          : null
+    const now = Date.now()
+    return shift && now >= shift.startAt && now < shift.endAt ? shift : null
   }
 
   stop(): void {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
     if (this.pollTimer) {
       clearTimeout(this.pollTimer)
       this.pollTimer = null
@@ -337,19 +602,20 @@ export class ShiftService extends EventEmitter {
       employeeName: auth?.employeeName ?? null,
       employeeNumber: auth?.employeeNumber ?? null,
       departmentId: auth?.departmentId ?? null,
+      designation: auth?.designation ?? null,
+      departmentName: auth?.departmentName ?? null,
+      profileImage: auth?.profileImage ?? null,
       email: auth?.email ?? (settings.biometricEmail || null),
       date: today,
       punchInAt,
       shiftEndAt,
+      manualShift: getManualShift(),
+      todayPunches: sameDay ? (cache?.todayPunches ?? []) : [],
+      monthlyShifts: cache?.monthlyShifts ?? [],
       phase,
       lastSyncedAt: cache?.lastSyncedAt ?? null,
       error: this.lastError
     }
-  }
-
-  isBlockingReminders(settings: AppSettings = getSettings()): boolean {
-    if (settings.shiftMode !== 'biometric') return false
-    return this.status(settings).phase !== 'active'
   }
 
   async login(email: string, password: string): Promise<ShiftStatus> {
@@ -368,7 +634,10 @@ export class ShiftService extends EventEmitter {
       token,
       employeeName: profile.employeeName,
       employeeNumber: profile.employeeNumber,
-      departmentId: profile.departmentId
+      departmentId: profile.departmentId,
+      designation: profile.designation ?? undefined,
+      departmentName: profile.departmentName ?? undefined,
+      profileImage: profile.profileImage ?? undefined
     }
     writeRuntime(RUNTIME_AUTH_KEY, auth)
     this.lastError = null
@@ -379,7 +648,7 @@ export class ShiftService extends EventEmitter {
       biometricPromptDismissed: true
     })
 
-    return this.refresh()
+    return this.refresh(true)
   }
 
   logout(): ShiftStatus {
@@ -392,16 +661,16 @@ export class ShiftService extends EventEmitter {
     return next
   }
 
-  async refresh(): Promise<ShiftStatus> {
+  async refresh(skipProfile = false): Promise<ShiftStatus> {
     if (this.syncing) return this.syncing
-    this.syncing = this.doRefresh().finally(() => {
+    this.syncing = this.doRefresh(skipProfile).finally(() => {
       this.syncing = null
       this.scheduleNextPoll()
     })
     return this.syncing
   }
 
-  private async doRefresh(): Promise<ShiftStatus> {
+  private async doRefresh(skipProfile = false): Promise<ShiftStatus> {
     let auth = this.readAuth()
     if (!auth) {
       this.lastError = null
@@ -413,7 +682,7 @@ export class ShiftService extends EventEmitter {
     try {
       let token = auth.token
       const password = decryptSecret(auth)
-      if (!token) {
+      if (!token || isJwtExpired(token)) {
         if (!password) throw new Error('Saved credentials could not be read; please sign in again')
         token = await apiLogin(auth.email, password)
         auth = { ...auth, token }
@@ -424,7 +693,7 @@ export class ShiftService extends EventEmitter {
         try {
           return await fn(token!)
         } catch (err) {
-          if (err instanceof ApiHttpError && err.httpStatus === 401 && password) {
+          if (err instanceof ApiHttpError && (err.httpStatus === 401 || err.httpStatus === 403) && password) {
             token = await apiLogin(auth!.email, password)
             auth = { ...auth!, token }
             writeRuntime(RUNTIME_AUTH_KEY, auth)
@@ -434,13 +703,16 @@ export class ShiftService extends EventEmitter {
         }
       }
 
-      if (!auth.employeeNumber || !auth.departmentId) {
+      if (!skipProfile || !auth.employeeNumber || !auth.departmentId || isProfileImageExpiring(auth.profileImage)) {
         const profile = await fetchWithRetry((t) => apiGetUserDetails(t))
         auth = {
           ...auth,
           employeeName: profile.employeeName,
           employeeNumber: profile.employeeNumber,
-          departmentId: profile.departmentId
+          departmentId: profile.departmentId,
+          designation: profile.designation ?? undefined,
+          departmentName: profile.departmentName ?? undefined,
+          profileImage: profile.profileImage ?? undefined
         }
         writeRuntime(RUNTIME_AUTH_KEY, auth)
       }
@@ -451,19 +723,25 @@ export class ShiftService extends EventEmitter {
         apiGetBiometric(t, auth!.employeeNumber!, auth!.departmentId!, now.getMonth() + 1, now.getFullYear())
       )
       const shift = extractFirstPunchIn(details, today)
+      const history = extractShiftHistory(details, today)
 
       const cache: StoredShiftCache = {
         date: today,
         punchInAt: shift?.punchInAt ?? null,
         shiftEndAt: shift?.shiftEndAt ?? null,
+        todayPunches: history.todayPunches,
+        monthlyShifts: history.monthlyShifts,
         lastSyncedAt: Date.now()
       }
       writeRuntime(RUNTIME_CACHE_KEY, cache)
       this.lastError = null
+      this.offline = false
     } catch (err) {
+      this.offline = err instanceof OfflineError
       this.lastError = err instanceof Error ? err.message : String(err)
     }
 
+    this.lastAttemptAt = Date.now()
     const next = this.status()
     this.lastEmittedPhase = next.phase
     this.emit('change', next)
@@ -473,14 +751,22 @@ export class ShiftService extends EventEmitter {
   private scheduleNextPoll(): void {
     if (this.pollTimer) clearTimeout(this.pollTimer)
     const current = this.status()
-    // Poll every 2 minutes while waiting for today's first punch-in, every 15 minutes otherwise.
-    const delayMs = current.mode === 'biometric' && current.connected && current.phase === 'waiting_punch'
-      ? 2 * 60_000
-      : 15 * 60_000
+    const hasTodayPunch = current.punchInAt !== null
+    const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
+    const delayMs = Math.min(plan.delayMs + Math.random() * POLL_JITTER_MS, 2_147_483_647)
+
     this.pollTimer = setTimeout(() => {
       const auth = this.readAuth()
-      if (auth && getSettings().shiftMode === 'biometric') {
-        void this.refresh()
+      if (!auth || getSettings().shiftMode !== 'biometric') {
+        this.scheduleNextPoll()
+        return
+      }
+      const latest = this.status()
+      const latestPlan = computeNextBiometricPoll(Date.now(), latest.punchInAt !== null)
+      // Nobody at the PC means no new punch to show; unlocking syncs anyway.
+      const present = powerMonitor.getSystemIdleState(IDLE_SECONDS) === 'active'
+      if (latestPlan.pollNow && present) {
+        void this.autoRefresh()
       } else {
         this.scheduleNextPoll()
       }

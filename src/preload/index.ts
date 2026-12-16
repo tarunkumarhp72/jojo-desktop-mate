@@ -65,6 +65,7 @@ const api: PixelmateApi = {
     login: (email, password) => ipcRenderer.invoke(IPC.shiftLogin, { email, password }),
     logout: () => ipcRenderer.invoke(IPC.shiftLogout),
     refresh: () => ipcRenderer.invoke(IPC.shiftRefresh),
+    setManual: (patch) => ipcRenderer.invoke(IPC.shiftManual, patch),
     onChange: subscribe<ShiftStatus>(IPC.shiftChanged)
   },
   window: {

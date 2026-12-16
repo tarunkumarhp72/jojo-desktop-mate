@@ -80,7 +80,7 @@ export const DEFAULT_REMINDERS: Reminder[] = [
 ]
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  companionName: 'jojo-desktop-mate',
+  companionName: 'jojo',
   sizePreset: 'medium',
   corner: 'bottom-right',
   position: null,
@@ -92,7 +92,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   launchAtLogin: false,
   startMinimised: false,
   idleAnimations: true,
-  quietHours: { enabled: true, start: '22:00', end: '07:00' },
   snoozeMinutes: 10,
   pausedUntil: null,
   modelSource: 'bundled',
