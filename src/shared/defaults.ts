@@ -92,7 +92,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   launchAtLogin: false,
   startMinimised: false,
   idleAnimations: true,
-  quietHours: { enabled: true, start: '22:00', end: '07:00' },
   snoozeMinutes: 10,
   pausedUntil: null,
   modelSource: 'bundled',

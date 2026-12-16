@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 /* ------------------------------------------------------------------ layout */
 
@@ -44,7 +44,7 @@ export function Row({
 }: {
   title: string
   hint?: string
-  children: ReactNode
+  children?: ReactNode
   className?: string
 }) {
   return (
@@ -251,12 +251,34 @@ export function TextField({
   )
 }
 
-export function TimeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/** Saves on blur or Enter: the browser reports half-typed times as valid values. */
+export function TimeField({
+  value,
+  label,
+  onCommit
+}: {
+  value: string
+  label: string
+  onCommit: (value: string) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+
+  const commit = (): void => {
+    if (!draft) setDraft(value)
+    else if (draft !== value) onCommit(draft)
+  }
+
   return (
     <input
       type="time"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit()
+      }}
       className="pm-focus rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[length:var(--fs-body)] font-medium text-sand-100 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50"
     />
   )

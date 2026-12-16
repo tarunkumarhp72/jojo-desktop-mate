@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { app, safeStorage } from 'electron'
-import type { AppSettings, DailyShiftRecord, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
+import { app, powerMonitor, safeStorage } from 'electron'
+import type { AppSettings, DailyShiftRecord, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
 import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
+import { SHIFT_DURATION_MS, editManualShift, getManualShift, startManualShiftIfNeeded } from './manual-shift'
 
 const API_BASE = 'https://3tapi.csgroupdevhub.com'
 const API_KEY = '4f26b02a-3888-4f1c-b922-f730d62e89d8'
@@ -10,18 +11,23 @@ const REFERER = 'https://3t.csgroupdevhub.com/'
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'
 
-/** 9 hours 30 minutes in milliseconds */
-export const SHIFT_DURATION_MS = (9 * 60 + 30) * 60_000
 /** Daily biometric attendance cron window (08:00 AM to 03:00 PM local time, every 15 minutes) */
 export const BIOMETRIC_CRON_START_HOUR = 8
 export const BIOMETRIC_CRON_END_HOUR = 15
 export const BIOMETRIC_POLL_INTERVAL_MS = 15 * 60_000
 
-/** Repeated unlocks inside this window share one sync. */
-const SYNC_THROTTLE_MS = 60_000
+/** Spreads scheduled checks so every PC does not reach 3T in the same second. */
+const POLL_JITTER_MS = 3 * 60_000
+/** Least time between automatic syncs while the punch-in is still missing, and once it is known. */
+const SYNC_GAP_WAITING_MS = 5 * 60_000
+const SYNC_GAP_PUNCHED_MS = 30 * 60_000
+/** Repeated clicks on "Sync now" inside this window share one sync. */
+const MANUAL_SYNC_GAP_MS = 15_000
 /** Wi-Fi is often still connecting right after sign-in, so an unreachable server is retried. */
 const OFFLINE_RETRY_DELAYS_MS = [10_000, 30_000, 60_000, 120_000]
 const REQUEST_TIMEOUT_MS = 30_000
+/** No keyboard or mouse for this long counts as away. */
+const IDLE_SECONDS = 600
 
 const RUNTIME_AUTH_KEY = 'shift.auth'
 const RUNTIME_CACHE_KEY = 'shift.cache'
@@ -288,7 +294,9 @@ async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
     text = await res.text()
-  } catch {
+  } catch (err) {
+    // A server that is slow to answer must not be hit again by the quick offline retries.
+    if (err instanceof Error && err.name === 'TimeoutError') throw new Error('3T took too long to respond.')
     throw new OfflineError('Could not reach 3T server. Please check your internet connection.')
   }
   let parsed: T | null = null
@@ -498,10 +506,14 @@ export class ShiftService extends EventEmitter {
     this.syncNow()
   }
 
-  /** Sync because the user just arrived (app start or screen unlock), at any hour and even if today's punch is known. */
+  /** Sync because the user just arrived (app start, screen unlock, switching to 3T), unless the data is still fresh. */
   syncNow(): void {
-    const sinceLast = Date.now() - this.lastAttemptAt
-    if (!this.offline && sinceLast >= 0 && sinceLast < SYNC_THROTTLE_MS) return
+    const cache = this.readCache()
+    const today = cache?.date === localDateKey() ? cache : null
+    // The cache survives a restart, so reopening the app does not cost another request.
+    const sinceLast = Date.now() - Math.max(this.lastAttemptAt, today?.lastSyncedAt ?? 0)
+    const gap = today?.punchInAt ? SYNC_GAP_PUNCHED_MS : SYNC_GAP_WAITING_MS
+    if (!this.offline && sinceLast >= 0 && sinceLast < gap) return
     void this.syncWithRetry(0)
   }
 
@@ -509,7 +521,7 @@ export class ShiftService extends EventEmitter {
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.retryTimer = null
     if (!this.readAuth() || getSettings().shiftMode !== 'biometric') return
-    await this.refresh(true)
+    await this.autoRefresh()
     if (!this.offline || attempt >= OFFLINE_RETRY_DELAYS_MS.length) return
     // An unlock during the request may already have queued a retry.
     if (this.retryTimer) clearTimeout(this.retryTimer)
@@ -517,19 +529,46 @@ export class ShiftService extends EventEmitter {
   }
 
   onSystemResume(): void {
-    const auth = this.readAuth()
-    const settings = getSettings()
-    if (!auth || settings.shiftMode !== 'biometric') return
+    // Windows also wakes by itself at night; only sync when someone is there.
+    if (powerMonitor.getSystemIdleState(IDLE_SECONDS) === 'active') this.syncNow()
+    this.scheduleNextPoll()
+  }
 
-    const cache = this.readCache()
-    const today = localDateKey()
-    const hasTodayPunch = cache?.date === today && cache.punchInAt !== null
-    const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
-    if (!cache || cache.date !== today || (!hasTodayPunch && plan.pollNow) || isProfileImageExpiring(auth.profileImage)) {
-      void this.refresh()
-    } else {
-      this.scheduleNextPoll()
-    }
+  /** Profile details rarely change: ask for them on the first sync of the day only, so later ones cost one request. */
+  private autoRefresh(): Promise<ShiftStatus> {
+    return this.refresh(this.readCache()?.date === localDateKey())
+  }
+
+  /** "Sync now" in the settings window. */
+  async refreshFromUser(): Promise<ShiftStatus> {
+    const sinceLast = Date.now() - this.lastAttemptAt
+    if (!this.offline && sinceLast >= 0 && sinceLast < MANUAL_SYNC_GAP_MS) return this.status()
+    return this.refresh()
+  }
+
+  /** The first login of the day starts the manual shift. Recorded in 3T mode too, so switching modes keeps it. */
+  noteUserPresent(): void {
+    if (startManualShiftIfNeeded()) this.emit('change', this.status())
+  }
+
+  setManualShift(patch: { start?: string; end?: string }): ShiftStatus {
+    editManualShift(patch)
+    const next = this.status()
+    this.emit('change', next)
+    return next
+  }
+
+  /** The shift reminders run in right now, or null outside working hours. */
+  activeShift(settings: AppSettings = getSettings()): ManualShift | null {
+    const status = this.status(settings)
+    const shift =
+      settings.shiftMode === 'manual'
+        ? status.manualShift
+        : status.connected && status.punchInAt !== null && status.shiftEndAt !== null
+          ? { startAt: status.punchInAt, endAt: status.shiftEndAt }
+          : null
+    const now = Date.now()
+    return shift && now >= shift.startAt && now < shift.endAt ? shift : null
   }
 
   stop(): void {
@@ -570,17 +609,13 @@ export class ShiftService extends EventEmitter {
       date: today,
       punchInAt,
       shiftEndAt,
+      manualShift: getManualShift(),
       todayPunches: sameDay ? (cache?.todayPunches ?? []) : [],
       monthlyShifts: cache?.monthlyShifts ?? [],
       phase,
       lastSyncedAt: cache?.lastSyncedAt ?? null,
       error: this.lastError
     }
-  }
-
-  isBlockingReminders(settings: AppSettings = getSettings()): boolean {
-    if (settings.shiftMode !== 'biometric') return false
-    return this.status(settings).phase !== 'active'
   }
 
   async login(email: string, password: string): Promise<ShiftStatus> {
@@ -718,7 +753,7 @@ export class ShiftService extends EventEmitter {
     const current = this.status()
     const hasTodayPunch = current.punchInAt !== null
     const plan = computeNextBiometricPoll(Date.now(), hasTodayPunch)
-    const delayMs = Math.min(plan.delayMs, 2_147_483_647)
+    const delayMs = Math.min(plan.delayMs + Math.random() * POLL_JITTER_MS, 2_147_483_647)
 
     this.pollTimer = setTimeout(() => {
       const auth = this.readAuth()
@@ -728,8 +763,10 @@ export class ShiftService extends EventEmitter {
       }
       const latest = this.status()
       const latestPlan = computeNextBiometricPoll(Date.now(), latest.punchInAt !== null)
-      if (latestPlan.pollNow) {
-        void this.refresh()
+      // Nobody at the PC means no new punch to show; unlocking syncs anyway.
+      const present = powerMonitor.getSystemIdleState(IDLE_SECONDS) === 'active'
+      if (latestPlan.pollNow && present) {
+        void this.autoRefresh()
       } else {
         this.scheduleNextPoll()
       }
