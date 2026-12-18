@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, powerMonitor } from 'electron'
+import { app, BrowserWindow, nativeTheme, powerMonitor, shell } from 'electron'
 import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
@@ -15,6 +15,19 @@ if (!app.requestSingleInstanceLock()) {
   // Opening jojo again (Start menu, desktop icon) brings up the dashboard.
   app.on('second-instance', () => {
     createSettingsWindow()
+  })
+
+  // jojo's windows only ever show its own pages. Links open in the browser (https only);
+  // nothing may turn a jojo window into a website or open new windows.
+  app.on('web-contents-created', (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https://')) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    contents.on('will-navigate', (event, url) => {
+      if (url !== contents.getURL()) event.preventDefault()
+    })
+    contents.on('will-attach-webview', (event) => event.preventDefault())
   })
 
   app.setName('jojo')

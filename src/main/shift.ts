@@ -37,6 +37,8 @@ interface StoredShiftAuth {
   passwordEnc?: string
   passwordPlain?: string
   token?: string
+  /** The token, encrypted with the OS keyring; `token` is only kept in memory. */
+  tokenEnc?: string
   employeeName?: string
   employeeNumber?: string
   departmentId?: string
@@ -221,6 +223,13 @@ function encryptSecret(plain: string): Pick<StoredShiftAuth, 'passwordEnc' | 'pa
     // Fall back when OS keyring encryption is unavailable.
   }
   return { passwordPlain: plain }
+}
+
+/** Saves the sign-in with the token encrypted too, so the database file alone does not give access to 3T. */
+function saveAuth(auth: StoredShiftAuth): void {
+  const { token, tokenEnc: _old, ...rest } = auth
+  const sealed = token ? encryptSecret(token) : {}
+  writeRuntime(RUNTIME_AUTH_KEY, sealed.passwordEnc ? { ...rest, tokenEnc: sealed.passwordEnc } : { ...rest, token })
 }
 
 function decryptSecret(auth: StoredShiftAuth | null): string | null {
@@ -639,7 +648,7 @@ export class ShiftService extends EventEmitter {
       departmentName: profile.departmentName ?? undefined,
       profileImage: profile.profileImage ?? undefined
     }
-    writeRuntime(RUNTIME_AUTH_KEY, auth)
+    saveAuth(auth)
     this.lastError = null
 
     updateSettings({
@@ -686,7 +695,7 @@ export class ShiftService extends EventEmitter {
         if (!password) throw new Error('Saved credentials could not be read; please sign in again')
         token = await apiLogin(auth.email, password)
         auth = { ...auth, token }
-        writeRuntime(RUNTIME_AUTH_KEY, auth)
+        saveAuth(auth)
       }
 
       const fetchWithRetry = async <T>(fn: (t: string) => Promise<T>): Promise<T> => {
@@ -696,7 +705,7 @@ export class ShiftService extends EventEmitter {
           if (err instanceof ApiHttpError && (err.httpStatus === 401 || err.httpStatus === 403) && password) {
             token = await apiLogin(auth!.email, password)
             auth = { ...auth!, token }
-            writeRuntime(RUNTIME_AUTH_KEY, auth)
+            saveAuth(auth)
             return await fn(token)
           }
           throw err
@@ -714,7 +723,7 @@ export class ShiftService extends EventEmitter {
           departmentName: profile.departmentName ?? undefined,
           profileImage: profile.profileImage ?? undefined
         }
-        writeRuntime(RUNTIME_AUTH_KEY, auth)
+        saveAuth(auth)
       }
 
       const now = new Date()
@@ -795,7 +804,9 @@ export class ShiftService extends EventEmitter {
   private readAuth(): StoredShiftAuth | null {
     const raw = readRuntime<StoredShiftAuth | null>(RUNTIME_AUTH_KEY, null)
     if (!raw || typeof raw !== 'object' || !raw.email) return null
-    return raw
+    if (!raw.tokenEnc) return raw
+    const { tokenEnc, ...rest } = raw
+    return { ...rest, token: decryptSecret({ email: raw.email, passwordEnc: tokenEnc }) ?? undefined }
   }
 
   private readCache(): StoredShiftCache | null {

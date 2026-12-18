@@ -1,4 +1,4 @@
-import { BrowserWindow, app, clipboard, ipcMain, nativeTheme, shell } from 'electron'
+import { BrowserWindow, app, clipboard, ipcMain, nativeTheme } from 'electron'
 import { IPC } from '@shared/ipc'
 import type {
   AppSettings,
@@ -266,8 +266,4 @@ export function sendToAvatar(channel: string, payload: unknown): void {
 
 export function notifyModel(info: ModelInfo): void {
   broadcast(IPC.modelChanged, info)
-}
-
-export function openExternal(url: string): void {
-  void shell.openExternal(url)
 }
