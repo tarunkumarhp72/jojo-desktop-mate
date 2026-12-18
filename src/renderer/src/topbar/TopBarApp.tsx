@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
 import type { AppSettings } from '@shared/types'
 import { bridge } from '../lib/bridge'
@@ -45,13 +45,13 @@ function Face({ src, size, progress }: { src: string; size: number; progress: nu
       <img src={src} alt="" className="tb-face h-full w-full rounded-full object-cover" draggable={false} />
       {progress !== null && (
         <svg className="absolute -inset-[5px] -rotate-90" viewBox={`0 0 ${size + 10} ${size + 10}`} aria-hidden>
-          <circle cx={size / 2 + 5} cy={size / 2 + 5} r={r} fill="none" stroke="rgb(255 255 255 / 0.15)" strokeWidth="3" />
+          <circle cx={size / 2 + 5} cy={size / 2 + 5} r={r} fill="none" stroke="currentColor" strokeOpacity="0.15" strokeWidth="3" />
           <circle
             cx={size / 2 + 5}
             cy={size / 2 + 5}
             r={r}
             fill="none"
-            stroke="#ffffff"
+            stroke="currentColor"
             strokeWidth="3"
             strokeLinecap="round"
             strokeDasharray={length}
@@ -62,6 +62,41 @@ function Face({ src, size, progress }: { src: string; size: number; progress: nu
       )}
     </span>
   )
+}
+
+type Backdrop = { url: string; light: boolean } | null
+
+/** Blur the picture once, so the bar only has to move it while it morphs. */
+function frost(url: string): Promise<string> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = WINDOW.width
+      canvas.height = WINDOW.height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return resolve(url)
+      ctx.filter = 'blur(22px) saturate(1.7)'
+      // Draw past the edges so the blur does not fade out at them.
+      ctx.drawImage(image, -40, -40, WINDOW.width + 80, WINDOW.height + 80)
+      resolve(canvas.toDataURL('image/jpeg', 0.9))
+    }
+    image.onerror = () => resolve(url)
+    image.src = url
+  })
+}
+
+function useBackdrop(): Backdrop {
+  const [backdrop, setBackdrop] = useState<Backdrop>(null)
+  useEffect(
+    () =>
+      bridge.topBar.onBackdrop((next) => {
+        if (!next) return setBackdrop(null)
+        void frost(next.url).then((url) => setBackdrop({ url, light: next.light }))
+      }),
+    []
+  )
+  return backdrop
 }
 
 /** Content fades and un-blurs in once the bar has room, and fades out before it shrinks. */
@@ -84,6 +119,22 @@ export function TopBarApp() {
   const { settings, phase, fire } = bar
   const position = settings?.topBarPosition ?? 'center'
   const box = BOX[phase]
+  const backdrop = useBackdrop()
+  const pill = useRef<HTMLDivElement>(null)
+  const picture = useRef<HTMLDivElement>(null)
+
+  // Keep the picture lined up with the screen while the bar moves and resizes.
+  useEffect(() => {
+    if (!backdrop) return
+    let frame = 0
+    const follow = (): void => {
+      const rect = pill.current?.getBoundingClientRect()
+      if (rect && picture.current) picture.current.style.transform = `translate(${-rect.left}px, ${-rect.top}px)`
+      frame = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(frame)
+  }, [backdrop])
 
   /** The bar's rectangle in the window, with room for its shadow. */
   const region = (width: number, height: number): { x: number; y: number; width: number; height: number } => {
@@ -116,6 +167,7 @@ export function TopBarApp() {
   return (
     <div className="flex h-full w-full items-start" style={{ justifyContent: ANCHOR[position], paddingInline: SIDE }}>
       <motion.div
+        ref={pill}
         role={phase === 'open' || phase === 'counting' ? 'alertdialog' : undefined}
         aria-label="jojo reminder"
         initial={{ ...BOX.closed, borderRadius: BOX.closed.radius, opacity: 0, scale: 0.6, y: -8 }}
@@ -133,8 +185,19 @@ export function TopBarApp() {
         }}
         onAnimationComplete={settle}
         style={{ transformOrigin: 'top center' }}
-        className="tb-glass relative overflow-hidden text-white"
+        className={`tb-glass relative overflow-hidden ${backdrop ? (backdrop.light ? 'tb-light' : 'tb-dark') : 'tb-solid'}`}
       >
+        {backdrop && (
+          <>
+            <div
+              ref={picture}
+              aria-hidden
+              className="pointer-events-none absolute left-0 top-0"
+              style={{ width: WINDOW.width, height: WINDOW.height, backgroundImage: `url(${backdrop.url})`, backgroundSize: '100% 100%' }}
+            />
+            <div aria-hidden className="tb-tint pointer-events-none absolute inset-0" />
+          </>
+        )}
         <AnimatePresence initial={false}>
           {phase === 'small' && (
             <Layer id="small" className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -146,7 +209,7 @@ export function TopBarApp() {
             <Layer id="open" className="absolute left-0 top-0 flex w-[420px] items-center gap-3.5 px-4 py-3.5">
               <Face src={face} size={52} progress={phase === 'counting' ? bar.remaining / Math.max(1, fire.durationSeconds) : null} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[11.5px] font-medium text-white/55">
+                <p className="truncate text-[11.5px] font-medium text-[color:var(--tb-muted)]">
                   {phase === 'counting'
                     ? `${bar.remaining}s left`
                     : [bar.label, `every ${fire.intervalMinutes} min`].filter(Boolean).join(' · ')}
@@ -159,7 +222,7 @@ export function TopBarApp() {
                     <button
                       type="button"
                       onClick={bar.skip}
-                      className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium text-white/90 transition"
+                      className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium transition"
                     >
                       Skip
                     </button>
@@ -168,7 +231,7 @@ export function TopBarApp() {
                       <button
                         type="button"
                         onClick={bar.primary}
-                        className="tb-primary rounded-full px-3.5 py-1 text-[12px] font-semibold text-[#0b0b0c] transition"
+                        className="tb-primary rounded-full px-3.5 py-1 text-[12px] font-semibold transition"
                       >
                         {bar.timed ? `Start ${fire.durationSeconds}s` : 'Done!'}
                       </button>
@@ -176,7 +239,7 @@ export function TopBarApp() {
                         <button
                           type="button"
                           onClick={bar.later}
-                          className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium text-white/90 transition"
+                          className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium transition"
                         >
                           Later
                         </button>
@@ -189,7 +252,7 @@ export function TopBarApp() {
                 type="button"
                 aria-label="Dismiss"
                 onClick={bar.skip}
-                className="self-start rounded-full p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
+                className="self-start rounded-full p-1 text-[color:var(--tb-muted)] transition hover:bg-[color:var(--tb-chip)] hover:text-[color:var(--tb-fg)]"
               >
                 <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
                   <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" strokeLinecap="round" />
@@ -201,7 +264,7 @@ export function TopBarApp() {
           {phase === 'note' && (
             <Layer id="note" className="pointer-events-none absolute left-0 top-0 flex h-[60px] w-[360px] items-center gap-3 px-4">
               <Face src={face} size={34} progress={null} />
-              <p className="line-clamp-2 text-[12.5px] font-medium leading-snug text-white/90" aria-live="polite">
+              <p className="line-clamp-2 text-[12.5px] font-medium leading-snug" aria-live="polite">
                 {bar.note}
               </p>
             </Layer>

@@ -411,7 +411,8 @@ export function createDemoBridge(): PixelmateApi {
       preview: () => undefined,
       onPreview: () => () => undefined,
       closed: () => undefined,
-      setShape: () => undefined
+      setShape: () => undefined,
+      onBackdrop: () => () => undefined
     }
   }
 

@@ -3,7 +3,7 @@ import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
-import { createAvatarWindow, createSettingsWindow, getAvatarWindow, hideAvatar, showAvatar } from './windows'
+import { createAvatarWindow, createSettingsWindow, hideAvatar } from './windows'
 import { engine } from './reminders'
 import { shiftService } from './shift'
 
@@ -12,10 +12,9 @@ const hiddenLaunch = process.argv.includes('--hidden')
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  // Opening jojo again (Start menu, desktop icon) brings up the dashboard.
   app.on('second-instance', () => {
-    const win = getAvatarWindow()
-    if (win) showAvatar()
-    else createAvatarWindow()
+    createSettingsWindow()
   })
 
   app.setName('jojo')
@@ -32,14 +31,9 @@ if (!app.requestSingleInstanceLock()) {
     // With the top bar, the avatar only appears when asked for from the tray.
     if (getSettings().reminderStyle === 'topbar') hideAvatar()
     if (!hiddenLaunch) {
-      // First run (or first launch before 3T linking is decided) opens Settings automatically.
-      const settings = getSettings()
-      const seen = readRuntime('hasSeenSettings', false)
-      const needs3tPrompt = !settings.biometricPromptDismissed && !shiftService.status(settings).connected
-      if (!seen || needs3tPrompt) {
-        if (!seen) writeRuntime('hasSeenSettings', true)
-        createSettingsWindow()
-      }
+      // Started by the user rather than at sign-in: show the dashboard.
+      if (!readRuntime('hasSeenSettings', false)) writeRuntime('hasSeenSettings', true)
+      createSettingsWindow()
     }
 
     powerMonitor.on('resume', () => {
@@ -52,7 +46,7 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on('unlock-screen', () => shiftService.syncNow())
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createAvatarWindow()
+      if (BrowserWindow.getAllWindows().length === 0) createSettingsWindow()
     })
   })
 

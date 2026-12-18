@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { bridge } from '../lib/bridge'
 import { AvatarPanel } from './panels/AvatarPanel'
 import { General } from './panels/General'
 import { Overview } from './panels/Overview'
@@ -6,6 +7,7 @@ import { Reminders } from './panels/Reminders'
 import { Link3tModal } from './Link3tModal'
 import { Icon, type IconName } from './ui'
 import { useDeskData } from './useDeskData'
+import { NotificationBell } from './NotificationBell'
 import { UpdateBanner } from './UpdateBanner'
 
 type Tab = 'overview' | 'reminders' | 'avatar' | 'general'
@@ -51,6 +53,7 @@ export function SettingsApp() {
   const data = useDeskData()
   const [tab, setTab] = useState<Tab>('overview')
   const [linkModalOpen, setLinkModalOpen] = useState(false)
+  const openGeneral = useCallback(() => setTab('general'), [])
   const themeSetting = data.settings?.theme ?? 'system'
 
   useEffect(() => {
@@ -78,7 +81,7 @@ export function SettingsApp() {
 
   return (
     <div className="pm-settings-root flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 sm:flex-row">
-      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9" />
+      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9 sm:right-auto sm:w-[196px] md:w-[228px]" />
       <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 sm:w-[196px] md:w-[228px] sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:pb-5 sm:pt-9">
         <div className="flex items-center gap-2.5 px-1 md:px-2">
           <BrandMark />
@@ -149,7 +152,12 @@ export function SettingsApp() {
       </aside>
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        <div className="hidden h-9 shrink-0 border-b border-white/[0.07] bg-carbon-950 sm:block" />
+        {/* The window's own buttons sit at the top right on Windows and Linux. */}
+        <div className="pm-window-drag hidden h-9 shrink-0 items-center justify-end border-b border-white/[0.07] bg-carbon-950 sm:flex">
+          <div className={bridge.app.platform === 'darwin' ? 'mr-3' : 'mr-[150px]'}>
+            <NotificationBell data={data} openGeneral={openGeneral} />
+          </div>
+        </div>
         <main className="pm-scroll flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1680px] px-5 pb-12 pt-5 sm:px-8 sm:pt-6 lg:px-12">
             <UpdateBanner />

@@ -67,4 +67,5 @@ export const IPC = {
   topBarPreview: 'topbar:preview',
   topBarClosed: 'topbar:closed',
   topBarShape: 'topbar:shape',
+  topBarBackdrop: 'topbar:backdrop',
 } as const
