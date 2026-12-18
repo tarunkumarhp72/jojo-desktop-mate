@@ -29,6 +29,7 @@ import { applyLaunchAtLogin, ensureAutoStart } from './autostart'
 import { engine } from './reminders'
 import { shiftService } from './shift'
 import { refreshTray } from './tray'
+import { checkForUpdate, downloadUpdate, installUpdate, startUpdater, updateState } from './updater'
 import { hideTopBar, openTopBar, placeTopBar, prepareTopBar, shapeTopBar } from './topbar'
 import {
   applySizePreset,
@@ -197,6 +198,16 @@ export function registerIpc(): void {
   ipcMain.on(IPC.avatarPlay, (_event, payload: { state: AvatarState; message?: string }) => {
     showAvatar()
     avatarSend(IPC.avatarPlay, payload)
+  })
+
+  /* -------------------------------------------------------------- updates */
+  ipcMain.handle(IPC.updateState, () => updateState())
+  ipcMain.handle(IPC.updateCheck, () => checkForUpdate())
+  ipcMain.on(IPC.updateDownload, () => downloadUpdate())
+  ipcMain.on(IPC.updateInstall, () => installUpdate())
+  startUpdater((state) => {
+    broadcast(IPC.updateChanged, state)
+    refreshTray()
   })
 
   /* -------------------------------------------------------------- top bar */

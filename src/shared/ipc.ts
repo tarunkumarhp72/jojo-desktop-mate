@@ -58,6 +58,12 @@ export const IPC = {
 
   windowLeave: 'window:leave',
 
+  updateState: 'update:state',
+  updateCheck: 'update:check',
+  updateDownload: 'update:download',
+  updateInstall: 'update:install',
+  updateChanged: 'update:changed',
+
   topBarPreview: 'topbar:preview',
   topBarClosed: 'topbar:closed',
   topBarShape: 'topbar:shape',

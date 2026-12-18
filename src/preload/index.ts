@@ -97,6 +97,13 @@ const api: PixelmateApi = {
     leave: () => ipcRenderer.send(IPC.windowLeave),
     onMotion: subscribe<import('@shared/types').AvatarMotion>(IPC.avatarMotion)
   },
+  updates: {
+    state: () => ipcRenderer.invoke(IPC.updateState),
+    check: () => ipcRenderer.invoke(IPC.updateCheck),
+    download: () => ipcRenderer.send(IPC.updateDownload),
+    install: () => ipcRenderer.send(IPC.updateInstall),
+    onChange: subscribe<import('@shared/types').UpdateState>(IPC.updateChanged)
+  },
   topBar: {
     preview: () => ipcRenderer.send(IPC.topBarPreview),
     onPreview: subscribe<ReminderFire>(IPC.topBarPreview),

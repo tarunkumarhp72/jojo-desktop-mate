@@ -190,6 +190,16 @@ export interface EngineStatus {
   idleMinutes: number
 }
 
+/** Where the app's own update stands. `unsupported` in development builds. */
+export interface UpdateState {
+  status: 'unsupported' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error'
+  /** The new version, once one is found. */
+  version?: string
+  /** Download progress, 0 to 100. */
+  percent?: number
+  error?: string
+}
+
 export interface PixelmateApi {
   app: {
     version: () => Promise<string>
@@ -261,6 +271,15 @@ export interface PixelmateApi {
     /** Walk to a screen edge, leave, and hide. */
     leave: () => void
     onMotion: (cb: (payload: AvatarMotion) => void) => () => void
+  }
+  updates: {
+    state: () => Promise<UpdateState>
+    /** Look for a new version now. */
+    check: () => Promise<UpdateState>
+    download: () => void
+    /** Quit, install the downloaded version and start it. */
+    install: () => void
+    onChange: (cb: (state: UpdateState) => void) => () => void
   }
   topBar: {
     /** Show a sample reminder in the top bar, e.g. after changing its position. */
