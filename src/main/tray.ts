@@ -34,14 +34,14 @@ function pauseLabel(settings: AppSettings): string {
 
 function updateItems(): Electron.MenuItemConstructorOptions[] {
   const update = updateState()
-  if (update.status === 'available' || update.status === 'error') {
-    return [{ label: update.version ? `Update to version ${update.version}…` : 'Download the update…', click: () => downloadUpdate() }]
+  if (update.status === 'error' && update.version) {
+    return [{ label: `Try the update to version ${update.version} again`, click: () => downloadUpdate() }]
   }
-  if (update.status === 'downloading') {
+  if (update.status === 'available' || update.status === 'downloading') {
     return [{ label: `Downloading update… ${update.percent ?? 0}%`, enabled: false }]
   }
   if (update.status === 'ready') {
-    return [{ label: 'Restart to install the update', click: () => installUpdate() }]
+    return [{ label: `Restart now to update to ${update.version}`, click: () => installUpdate() }]
   }
   return []
 }

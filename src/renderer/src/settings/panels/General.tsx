@@ -73,11 +73,10 @@ function updateLine(update: UpdateState): string {
     case 'none':
       return 'You have the latest version.'
     case 'available':
-      return `Version ${update.version} is available.`
     case 'downloading':
       return `Downloading version ${update.version}…`
     case 'ready':
-      return `Version ${update.version} is ready to install.`
+      return `Version ${update.version} is ready. It installs on its own when you step away.`
     case 'error':
       return `Couldn't check for updates. ${update.error ?? ''}`.trim()
     default:
