@@ -100,7 +100,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   shiftMode: 'manual',
   biometricEmail: '',
-  biometricPromptDismissed: false
+  biometricPromptDismissed: false,
+  reminderStyle: 'avatar',
+  topBarPosition: 'center'
 }
 
 export const SIZE_PRESETS = {

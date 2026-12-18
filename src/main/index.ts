@@ -3,7 +3,7 @@ import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
-import { createAvatarWindow, createSettingsWindow, getAvatarWindow, showAvatar } from './windows'
+import { createAvatarWindow, createSettingsWindow, getAvatarWindow, hideAvatar, showAvatar } from './windows'
 import { engine } from './reminders'
 import { shiftService } from './shift'
 
@@ -29,6 +29,8 @@ if (!app.requestSingleInstanceLock()) {
     createTray()
 
     createAvatarWindow()
+    // With the top bar, the avatar only appears when asked for from the tray.
+    if (getSettings().reminderStyle === 'topbar') hideAvatar()
     if (!hiddenLaunch) {
       // First run (or first launch before 3T linking is decided) opens Settings automatically.
       const settings = getSettings()
