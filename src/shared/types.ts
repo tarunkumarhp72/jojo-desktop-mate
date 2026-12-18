@@ -191,6 +191,15 @@ export interface EngineStatus {
 }
 
 /** Where the app's own update stands. `unsupported` in development builds. */
+/** A version for the bell: ready to install, or just installed. */
+export interface UpdateNews {
+  version: string
+  /** A few lines from the GitHub release text. */
+  notes: string[]
+  /** When it happened; the notice goes away a day later. */
+  at: number
+}
+
 export interface UpdateState {
   status: 'unsupported' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error'
   /** The new version, once one is found. */
@@ -198,6 +207,10 @@ export interface UpdateState {
   /** Download progress, 0 to 100. */
   percent?: number
   error?: string
+  /** Downloaded and waiting to install, for the bell. */
+  ready?: UpdateNews
+  /** Installed since jojo last ran, for the bell. */
+  updated?: UpdateNews
 }
 
 export interface PixelmateApi {
