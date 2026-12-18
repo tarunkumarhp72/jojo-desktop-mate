@@ -20,6 +20,13 @@ export const IPC = {
   statsChanged: 'stats:changed',
   statsClear: 'stats:clear',
 
+  shiftStatus: 'shift:status',
+  shiftLogin: 'shift:login',
+  shiftLogout: 'shift:logout',
+  shiftRefresh: 'shift:refresh',
+  shiftManual: 'shift:manual',
+  shiftChanged: 'shift:changed',
+
   windowIgnoreMouse: 'window:ignore-mouse',
   windowAlwaysOnTop: 'window:always-on-top',
   windowDragStart: 'window:drag-start',

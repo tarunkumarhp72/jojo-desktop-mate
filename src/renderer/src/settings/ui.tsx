@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 /* ------------------------------------------------------------------ layout */
 
@@ -14,10 +14,10 @@ export function PanelHeader({
   return (
     <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
       <div>
-        <h1 className="font-display text-[20px] font-semibold leading-tight text-sand-100">
+        <h1 className="font-display text-[length:var(--fs-page)] font-semibold leading-tight text-sand-100">
           {title}
         </h1>
-        <p className="mt-1 max-w-[60ch] text-[12.5px] leading-relaxed text-sand-500">{description}</p>
+        <p className="mt-1 max-w-[60ch] text-[length:var(--fs-body)] leading-relaxed text-sand-500">{description}</p>
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2 pt-0.5">{actions}</div> : null}
     </header>
@@ -44,14 +44,14 @@ export function Row({
 }: {
   title: string
   hint?: string
-  children: ReactNode
+  children?: ReactNode
   className?: string
 }) {
   return (
     <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:flex-nowrap sm:gap-6 ${className}`}>
       <div className="min-w-0">
-        <p className="text-[13px] font-medium text-sand-100">{title}</p>
-        {hint ? <p className="mt-0.5 text-[11.5px] leading-snug text-sand-500">{hint}</p> : null}
+        <p className="text-[length:var(--fs-title)] font-medium text-sand-100">{title}</p>
+        {hint ? <p className="mt-0.5 text-[length:var(--fs-hint)] leading-snug text-sand-500">{hint}</p> : null}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -65,6 +65,7 @@ export function Button({
   onClick,
   variant = 'ghost',
   size = 'md',
+  type = 'button',
   disabled,
   className = ''
 }: {
@@ -72,19 +73,23 @@ export function Button({
   onClick?: () => void
   variant?: 'solid' | 'ghost' | 'danger'
   size?: 'sm' | 'md'
+  type?: 'button' | 'submit'
   disabled?: boolean
   className?: string
 }) {
   const base =
     'pm-focus inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition disabled:cursor-not-allowed disabled:opacity-40'
-  const sizes = size === 'sm' ? 'px-2.5 py-1.5 text-[11.5px]' : 'px-3.5 py-2 text-[12.5px]'
+  const sizes =
+    size === 'sm'
+      ? 'px-2.5 py-1.5 text-[length:var(--fs-hint)]'
+      : 'px-3.5 py-2 text-[length:var(--fs-body)]'
   const variants = {
     solid: 'bg-mint-400 text-carbon-950 hover:bg-mint-300 active:scale-[0.99]',
     ghost: 'text-sand-200 ring-1 ring-inset ring-white/10 hover:bg-white/5 hover:text-sand-100',
     danger: 'text-red-200/90 ring-1 ring-inset ring-red-400/20 hover:bg-red-500/10'
   }
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`${base} ${sizes} ${variants[variant]} ${className}`}>
+    <button type={type} onClick={onClick} disabled={disabled} className={`${base} ${sizes} ${variants[variant]} ${className}`}>
       {children}
     </button>
   )
@@ -169,42 +174,112 @@ export function NumberField({
           const next = Number(event.target.value)
           if (Number.isFinite(next)) onChange(next)
         }}
-        className="w-[46px] bg-transparent text-right text-[12.5px] font-medium text-sand-100 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        className="w-[46px] bg-transparent text-right text-[length:var(--fs-body)] font-medium text-sand-100 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
       />
-      {suffix ? <span className="text-[11px] text-sand-500">{suffix}</span> : null}
+      {suffix ? <span className="text-[length:var(--fs-micro)] text-sand-500">{suffix}</span> : null}
     </div>
   )
+}
+
+export function cleanIpcError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  return raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '').trim() || 'Request failed'
 }
 
 export function TextField({
   value,
   onChange,
   placeholder,
+  type = 'text',
+  autoFocus = false,
   className = ''
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  type?: 'text' | 'email' | 'password'
+  autoFocus?: boolean
   className?: string
 }) {
+  const [revealed, setRevealed] = useState(false)
+  const isPassword = type === 'password'
+  const inputType = isPassword ? (revealed ? 'text' : 'password') : type
+
   return (
-    <input
-      type="text"
-      value={value}
-      placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
-      className={`pm-focus w-full rounded-lg bg-white/[0.04] px-3 py-2 text-[12.5px] text-sand-100 placeholder:text-sand-500/60 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50 ${className}`}
-    />
+    <div className="relative w-full">
+      <input
+        type={inputType}
+        autoFocus={autoFocus}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        className={`pm-focus w-full rounded-lg bg-white/[0.04] px-3 py-2 text-[length:var(--fs-body)] text-sand-100 placeholder:text-sand-500/60 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50 ${
+          isPassword ? 'pr-10' : ''
+        } ${className}`}
+      />
+      {isPassword ? (
+        <button
+          type="button"
+          onClick={() => setRevealed((prev) => !prev)}
+          aria-label={revealed ? 'Hide password' : 'Show password'}
+          title={revealed ? 'Hide password' : 'Show password'}
+          className="pm-focus absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-sand-500 transition hover:bg-white/5 hover:text-sand-100"
+        >
+          {revealed ? (
+            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M3 3l14 14" strokeLinecap="round" />
+              <path d="M8.5 8.5a2.1 2.1 0 0 0 3 3" strokeLinecap="round" />
+              <path
+                d="M10 4.8c4 0 7.1 2.7 8.3 5.2-.6 1.2-1.6 2.5-3 3.5M6.1 6.3C4.1 7.4 2.6 9 1.7 10c1.2 2.5 4.3 5.2 8.3 5.2 1.3 0 2.5-.3 3.6-.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path
+                d="M1.7 10C2.9 7.2 6 4.8 10 4.8s7.1 2.4 8.3 5.2c-1.2 2.8-4.3 5.2-8.3 5.2S2.9 12.8 1.7 10Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="10" cy="10" r="2.3" />
+            </svg>
+          )}
+        </button>
+      ) : null}
+    </div>
   )
 }
 
-export function TimeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/** Saves on blur or Enter: the browser reports half-typed times as valid values. */
+export function TimeField({
+  value,
+  label,
+  onCommit
+}: {
+  value: string
+  label: string
+  onCommit: (value: string) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+
+  const commit = (): void => {
+    if (!draft) setDraft(value)
+    else if (draft !== value) onCommit(draft)
+  }
+
   return (
     <input
       type="time"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="pm-focus rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[12.5px] font-medium text-sand-100 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50"
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit()
+      }}
+      className="pm-focus rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[length:var(--fs-body)] font-medium text-sand-100 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50"
     />
   )
 }
@@ -225,7 +300,7 @@ export function Segmented<T extends string>({
           key={option.value}
           type="button"
           onClick={() => onChange(option.value)}
-          className={`pm-focus rounded-[7px] px-2.5 py-1 text-[11.5px] font-medium transition ${
+          className={`pm-focus rounded-[7px] px-2.5 py-1 text-[length:var(--fs-hint)] font-medium transition ${
             value === option.value
               ? 'bg-mint-400/15 text-mint-200 ring-1 ring-inset ring-mint-400/30'
               : 'text-sand-500 hover:text-sand-200'
