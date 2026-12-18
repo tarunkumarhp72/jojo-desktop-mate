@@ -38,6 +38,7 @@
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
+    "motion": "^12.43.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwindcss": "^4.3.5",

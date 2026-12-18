@@ -29,7 +29,7 @@ import { applyLaunchAtLogin, ensureAutoStart } from './autostart'
 import { engine } from './reminders'
 import { shiftService } from './shift'
 import { refreshTray } from './tray'
-import { hideTopBar, openTopBar, placeTopBar, prepareTopBar, sizeTopBar } from './topbar'
+import { hideTopBar, openTopBar, placeTopBar, prepareTopBar, shapeTopBar } from './topbar'
 import {
   applySizePreset,
   createSettingsWindow,
@@ -215,7 +215,7 @@ export function registerIpc(): void {
     void openTopBar(IPC.topBarPreview, sample)
   })
   ipcMain.on(IPC.topBarClosed, () => hideTopBar())
-  ipcMain.on(IPC.topBarSize, (_event, size: { width: number; height: number }) => sizeTopBar(size))
+  ipcMain.on(IPC.topBarShape, (_event, rect: Electron.Rectangle) => shapeTopBar(rect))
   if (getSettings().reminderStyle === 'topbar') prepareTopBar()
 
   /* -------------------------------------------------------------- events */

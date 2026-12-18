@@ -268,8 +268,8 @@ export interface PixelmateApi {
     onPreview: (cb: (fire: ReminderFire) => void) => () => void
     /** The bar finished closing; hide its window. */
     closed: () => void
-    /** Size the window to the bar, so it takes no clicks beside it. */
-    setSize: (size: { width: number; height: number }) => void
+    /** The part of the window the bar covers; clicks elsewhere go to the app underneath. */
+    setShape: (rect: { x: number; y: number; width: number; height: number }) => void
   }
 }
 

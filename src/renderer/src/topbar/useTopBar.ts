@@ -21,8 +21,8 @@ export interface TopBar {
   skip: () => void
 }
 
-const GROW_MS = 60
-const SHRINK_MS = 380
+const GROW_MS = 90
+const SHRINK_MS = 420
 const NOTE_MS = 1500
 /** Nothing should stay on screen forever if the user walked away. */
 const UNANSWERED_MS = 75_000
@@ -64,13 +64,11 @@ export function useTopBar(): TopBar {
     if (current && !sampleRef.current) void bridge.reminders.acknowledge({ reminderId: current.reminderId, action })
   }, [])
 
+  /** Shrink to the small capsule, then let it fold away; the window hides once that animation ends. */
   const close = useCallback(
     (delay: number) => {
       after(delay, () => setPhase('small'))
-      after(delay + SHRINK_MS, () => {
-        setPhase('closed')
-        bridge.topBar.closed()
-      })
+      after(delay + SHRINK_MS, () => setPhase('closed'))
     },
     [after]
   )

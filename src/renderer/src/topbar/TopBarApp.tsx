@@ -1,17 +1,32 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef } from 'react'
+import { AnimatePresence, motion, type Transition } from 'motion/react'
 import type { AppSettings } from '@shared/types'
 import { bridge } from '../lib/bridge'
 import { useTopBar, type BarPhase } from './useTopBar'
 
-const SIZE: Record<BarPhase, { width: number; height: number; radius: number }> = {
-  closed: { width: 120, height: 32, radius: 16 },
-  small: { width: 120, height: 32, radius: 16 },
+interface Box {
+  width: number
+  height: number
+  radius: number
+}
+
+/** The window is the open size; the bar morphs inside it. */
+const WINDOW = { width: 420, height: 120 }
+
+const BOX: Record<BarPhase, Box> = {
+  closed: { width: 112, height: 30, radius: 15 },
+  small: { width: 112, height: 30, radius: 15 },
   open: { width: 420, height: 120, radius: 30 },
   counting: { width: 420, height: 120, radius: 30 },
   note: { width: 360, height: 60, radius: 30 }
 }
 
-const ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } as const
+/** Springs tuned to feel like Apple's Dynamic Island: quick, with only a hint of overshoot. */
+const MORPH: Transition = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 }
+const CONTENT_IN: Transition = { duration: 0.24, ease: [0.2, 0.8, 0.2, 1], delay: 0.16 }
+const CONTENT_OUT: Transition = { duration: 0.12, ease: 'easeIn' }
+
+const ANCHOR = { left: 'flex-start', center: 'center', right: 'flex-end' } as const
 
 function faceFor(settings: AppSettings): string {
   return settings.modelSource === 'bundled' ? `./faces/${settings.avatarChoice}.webp` : './faces/custom.png'
@@ -45,125 +60,147 @@ function Face({ src, size, progress }: { src: string; size: number; progress: nu
   )
 }
 
+/** Content fades and un-blurs in once the bar has room, and fades out before it shrinks. */
+function Layer({ id, children, className }: { id: string; children: React.ReactNode; className: string }) {
+  return (
+    <motion.div
+      key={id}
+      className={className}
+      initial={{ opacity: 0, filter: 'blur(6px)', scale: 0.97 }}
+      animate={{ opacity: 1, filter: 'blur(0px)', scale: 1, transition: CONTENT_IN }}
+      exit={{ opacity: 0, filter: 'blur(4px)', scale: 0.98, transition: CONTENT_OUT }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
 export function TopBarApp() {
   const bar = useTopBar()
   const { settings, phase, fire } = bar
   const position = settings?.topBarPosition ?? 'center'
+  const box = BOX[phase]
 
-  // Keep the window around the bar: big enough for the bigger of the old and new size while it
-  // animates, then exactly the new size, so it never takes clicks meant for the app underneath.
-  const previous = useRef<BarPhase>('closed')
+  // Only the bar takes clicks. While it morphs, cover the bigger of the old and new size.
+  const shown = useRef<Box>(BOX.closed)
   useEffect(() => {
-    if (phase === 'closed') return
-    const before = SIZE[previous.current]
-    const after = SIZE[phase]
-    previous.current = phase
-    bridge.topBar.setSize({ width: Math.max(before.width, after.width), height: Math.max(before.height, after.height) })
-    const settle = window.setTimeout(() => bridge.topBar.setSize(after), 450)
-    return () => window.clearTimeout(settle)
-  }, [phase])
+    const before = shown.current
+    shown.current = box
+    const left = (width: number): number =>
+      position === 'left' ? 0 : position === 'right' ? WINDOW.width - width : (WINDOW.width - width) / 2
+    const width = Math.max(before.width, box.width)
+    bridge.topBar.setShape({ x: left(width), y: 0, width, height: Math.max(before.height, box.height) })
+  }, [box, position])
+
+  const settle = (): void => {
+    if (phase === 'closed') {
+      bridge.topBar.closed()
+      return
+    }
+    const left = position === 'left' ? 0 : position === 'right' ? WINDOW.width - box.width : (WINDOW.width - box.width) / 2
+    bridge.topBar.setShape({ x: left, y: 0, width: box.width, height: box.height })
+  }
 
   if (!settings) return null
 
-  const size = SIZE[phase]
-  const wide = phase === 'open' || phase === 'counting'
   const face = faceFor(settings)
-  const pill: CSSProperties = {
-    width: size.width,
-    height: size.height,
-    borderRadius: size.radius,
-    opacity: phase === 'closed' ? 0 : 1,
-    transform: phase === 'closed' ? 'translateY(-12px) scale(0.9)' : 'none'
-  }
+  const closed = phase === 'closed'
 
   return (
-    <div className="flex h-full w-full items-start" style={{ justifyContent: ALIGN[position] }}>
-      <div
-        role={wide ? 'alertdialog' : undefined}
-        aria-label={wide ? 'jojo reminder' : undefined}
-        style={pill}
-        className="relative overflow-hidden bg-[#0b0b0c] text-white ring-1 ring-white/10 transition-[width,height,border-radius,opacity,transform] duration-[420ms] ease-[cubic-bezier(.2,.9,.3,1.12)]"
+    <div className="flex h-full w-full items-start" style={{ justifyContent: ANCHOR[position] }}>
+      <motion.div
+        role={phase === 'open' || phase === 'counting' ? 'alertdialog' : undefined}
+        aria-label="jojo reminder"
+        initial={{ ...BOX.closed, borderRadius: BOX.closed.radius, opacity: 0, scale: 0.6, y: -8 }}
+        animate={{
+          width: box.width,
+          height: box.height,
+          borderRadius: box.radius,
+          opacity: closed ? 0 : 1,
+          scale: closed ? 0.6 : 1,
+          y: closed ? -8 : 0
+        }}
+        transition={{
+          ...MORPH,
+          opacity: { duration: closed ? 0.18 : 0.14, ease: 'easeOut' }
+        }}
+        onAnimationComplete={settle}
+        style={{ transformOrigin: 'top center' }}
+        className="relative overflow-hidden bg-[#0b0b0c] text-white ring-1 ring-white/10"
       >
-        {/* Small: just the face, as the bar grows or shrinks. */}
-        <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-150"
-          style={{ opacity: phase === 'small' ? 1 : 0 }}
-        >
-          <Face src={face} size={22} progress={null} />
-        </div>
+        <AnimatePresence initial={false}>
+          {phase === 'small' && (
+            <Layer id="small" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <Face src={face} size={20} progress={null} />
+            </Layer>
+          )}
 
-        {fire && (
-          <div
-            className="absolute left-0 top-0 flex w-[420px] items-center gap-3.5 px-4 py-3.5 transition-opacity duration-200"
-            style={{ opacity: wide ? 1 : 0, transitionDelay: wide ? '160ms' : '0ms', pointerEvents: wide ? 'auto' : 'none' }}
-          >
-            <Face
-              src={face}
-              size={52}
-              progress={phase === 'counting' ? bar.remaining / Math.max(1, fire.durationSeconds) : null}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[11.5px] font-medium text-white/55">
-                {phase === 'counting'
-                  ? `${bar.remaining}s left`
-                  : [bar.label, `every ${fire.intervalMinutes} min`].filter(Boolean).join(' · ')}
-              </p>
-              <p className="mt-0.5 line-clamp-2 text-[13.5px] font-semibold leading-snug">
-                {phase === 'counting' ? 'Hold it there. I will count.' : fire.message}
-              </p>
-              <div className="mt-2 flex gap-1.5">
-                {phase === 'counting' ? (
-                  <button
-                    type="button"
-                    onClick={bar.skip}
-                    className="rounded-lg bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85 transition hover:bg-white/20"
-                  >
-                    Skip
-                  </button>
-                ) : (
-                  <>
+          {(phase === 'open' || phase === 'counting') && fire && (
+            <Layer id="open" className="absolute left-0 top-0 flex w-[420px] items-center gap-3.5 px-4 py-3.5">
+              <Face src={face} size={52} progress={phase === 'counting' ? bar.remaining / Math.max(1, fire.durationSeconds) : null} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[11.5px] font-medium text-white/55">
+                  {phase === 'counting'
+                    ? `${bar.remaining}s left`
+                    : [bar.label, `every ${fire.intervalMinutes} min`].filter(Boolean).join(' · ')}
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-[13.5px] font-semibold leading-snug">
+                  {phase === 'counting' ? 'Hold it there. I will count.' : fire.message}
+                </p>
+                <div className="mt-2 flex gap-1.5">
+                  {phase === 'counting' ? (
                     <button
                       type="button"
-                      onClick={bar.primary}
-                      className="rounded-lg bg-white px-3 py-1 text-[12px] font-semibold text-[#0b0b0c] transition hover:bg-white/85"
+                      onClick={bar.skip}
+                      className="rounded-lg bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85 transition hover:bg-white/20"
                     >
-                      {bar.timed ? `Start ${fire.durationSeconds}s` : 'Done!'}
+                      Skip
                     </button>
-                    {fire.canSnooze && (
+                  ) : (
+                    <>
                       <button
                         type="button"
-                        onClick={bar.later}
-                        className="rounded-lg bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85 transition hover:bg-white/20"
+                        onClick={bar.primary}
+                        className="rounded-lg bg-white px-3 py-1 text-[12px] font-semibold text-[#0b0b0c] transition hover:bg-white/85"
                       >
-                        Later
+                        {bar.timed ? `Start ${fire.durationSeconds}s` : 'Done!'}
                       </button>
-                    )}
-                  </>
-                )}
+                      {fire.canSnooze && (
+                        <button
+                          type="button"
+                          onClick={bar.later}
+                          className="rounded-lg bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85 transition hover:bg-white/20"
+                        >
+                          Later
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={bar.skip}
-              className="self-start rounded-full p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
-            >
-              <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-                <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={bar.skip}
+                className="self-start rounded-full p-1 text-white/40 transition hover:bg-white/10 hover:text-white"
+              >
+                <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                  <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" strokeLinecap="round" />
+                </svg>
+              </button>
+            </Layer>
+          )}
 
-        <div
-          className="pointer-events-none absolute inset-0 flex items-center gap-3 px-4 transition-opacity duration-200"
-          style={{ opacity: phase === 'note' ? 1 : 0, transitionDelay: phase === 'note' ? '150ms' : '0ms' }}
-          aria-live="polite"
-        >
-          <Face src={face} size={34} progress={null} />
-          <p className="line-clamp-2 text-[12.5px] font-medium leading-snug text-white/90">{phase === 'note' ? bar.note : ''}</p>
-        </div>
-      </div>
+          {phase === 'note' && (
+            <Layer id="note" className="pointer-events-none absolute left-0 top-0 flex h-[60px] w-[360px] items-center gap-3 px-4">
+              <Face src={face} size={34} progress={null} />
+              <p className="line-clamp-2 text-[12.5px] font-medium leading-snug text-white/90" aria-live="polite">
+                {bar.note}
+              </p>
+            </Layer>
+          )}
+        </AnimatePresence>
+      </motion.div>
     </div>
   )
 }

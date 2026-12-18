@@ -101,7 +101,7 @@ const api: PixelmateApi = {
     preview: () => ipcRenderer.send(IPC.topBarPreview),
     onPreview: subscribe<ReminderFire>(IPC.topBarPreview),
     closed: () => ipcRenderer.send(IPC.topBarClosed),
-    setSize: (size) => ipcRenderer.send(IPC.topBarSize, size)
+    setShape: (rect) => ipcRenderer.send(IPC.topBarShape, rect)
   }
 }
 

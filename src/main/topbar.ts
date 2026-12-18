@@ -3,14 +3,15 @@ import { join } from 'node:path'
 import type { TopBarPosition } from '@shared/types'
 import { getSettings } from './db'
 
-/** The window is exactly the size of the bar, so clicks beside it go to the app underneath. */
+/** The window keeps the size of the open bar while it is up, so nothing moves mid-animation.
+    Its shape follows the bar, so clicks beside the bar go to the app underneath. */
 const OPEN = { width: 420, height: 120 }
 const EDGE = 12
 const TOP = 8
 
 let topBarWindow: BrowserWindow | null = null
 let loaded: Promise<void> | null = null
-let size = OPEN
+const size = OPEN
 
 function bounds(position: TopBarPosition): Electron.Rectangle {
   // The primary display's work area starts below a top panel, such as Ubuntu's.
@@ -27,7 +28,6 @@ function bounds(position: TopBarPosition): Electron.Rectangle {
 function ensureWindow(): { win: BrowserWindow; ready: Promise<void> } {
   if (topBarWindow && !topBarWindow.isDestroyed() && loaded) return { win: topBarWindow, ready: loaded }
 
-  size = OPEN
   const win = new BrowserWindow({
     ...bounds(getSettings().topBarPosition),
     show: false,
@@ -79,17 +79,18 @@ export async function openTopBar(channel: string, payload: unknown): Promise<voi
   const { win, ready } = ensureWindow()
   await ready
   if (win.isDestroyed()) return
-  size = OPEN
   win.setBounds(bounds(getSettings().topBarPosition))
+  shapeTopBar({ x: 0, y: 0, width: 1, height: 1 })
   win.showInactive()
   win.setAlwaysOnTop(true, 'screen-saver')
   win.webContents.send(channel, payload)
 }
 
-/** The bar grows and shrinks; keep the window around it, pinned to the chosen side. */
-export function sizeTopBar(next: { width: number; height: number }): void {
-  size = { width: Math.round(next.width), height: Math.round(next.height) }
-  if (topBarWindow && !topBarWindow.isDestroyed()) topBarWindow.setBounds(bounds(getSettings().topBarPosition))
+/** Only the bar takes the mouse. Windows and Linux support shaped windows. */
+export function shapeTopBar(rect: Electron.Rectangle): void {
+  if (!topBarWindow || topBarWindow.isDestroyed() || process.platform === 'darwin') return
+  const round = (value: number): number => Math.max(0, Math.round(value))
+  topBarWindow.setShape([{ x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height) }])
 }
 
 export function placeTopBar(): void {
