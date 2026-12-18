@@ -1,9 +1,22 @@
 # Releasing jojo
 
-Installed copies of jojo look for updates on GitHub Releases, about 20 seconds after they start and then every 6 hours. When a newer version is found, Settings shows a banner and the tray menu shows **Update to version …**. The user downloads it, then picks **Restart and update**, or the update installs the next time jojo quits.
+Installed copies of jojo (1.2.3 and later) look for updates on GitHub Releases when they start, when the PC is unlocked or woken (at most every 30 minutes), and once a day otherwise. A new version downloads in the background; the bell and a Windows pop-up say it is ready, with the release notes. It installs on its own when the PC is locked or idle for ten minutes, or at once with **Restart now**. After it installs, the bell says so. These notices leave the bell after a day.
+
+Write the release description as a bullet list (`- Fixed …`): the first four points are shown as "What's new".
+
+## Before the first build: the 3T key
+
+The 3T API key is not in git. Put it in `.env.local` in the project folder (git ignores this file):
+
+```
+JOJO_3T_API_KEY=<the key>
+```
+
+`.env.example` shows the format. A build without the key stops with an error, so a release can never ship without it.
 
 ## Each release
 
+1. Check that `.env.local` has the 3T key.
 1. Raise `version` in `package.json`, for example `1.2.0` to `1.2.1`. The updater compares this number, so a release with the same version is never offered.
 2. Build the Windows installer:
 

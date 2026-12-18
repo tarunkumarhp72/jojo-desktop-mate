@@ -5,7 +5,8 @@ import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
 import { SHIFT_DURATION_MS, editManualShift, getManualShift, startManualShiftIfNeeded } from './manual-shift'
 
 const API_BASE = 'https://3tapi.csgroupdevhub.com'
-const API_KEY = 'REMOVED-3T-KEY'
+/** Put in at build time from .env.local (see electron.vite.config.ts); never stored in git. */
+const API_KEY = __JOJO_3T_API_KEY__
 const ORIGIN = 'https://3t.csgroupdevhub.com'
 const REFERER = 'https://3t.csgroupdevhub.com/'
 const USER_AGENT =
