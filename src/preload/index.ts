@@ -96,6 +96,12 @@ const api: PixelmateApi = {
     onPlay: subscribe<{ state: AvatarState; message?: string }>(IPC.avatarPlay),
     leave: () => ipcRenderer.send(IPC.windowLeave),
     onMotion: subscribe<import('@shared/types').AvatarMotion>(IPC.avatarMotion)
+  },
+  topBar: {
+    preview: () => ipcRenderer.send(IPC.topBarPreview),
+    onPreview: subscribe<ReminderFire>(IPC.topBarPreview),
+    closed: () => ipcRenderer.send(IPC.topBarClosed),
+    setIgnoreMouse: (ignore: boolean) => ipcRenderer.send(IPC.topBarIgnoreMouse, ignore)
   }
 }
 

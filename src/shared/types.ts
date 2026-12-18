@@ -50,6 +50,10 @@ export type ShiftScheduleMode = 'manual' | 'biometric'
 export type ShiftPhase = 'manual' | 'unconfigured' | 'waiting_punch' | 'active' | 'ended' | 'error'
 export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'remy' | 'xbot' | 'robot' | 'woman'
 
+/** How a reminder appears: the walking avatar, or a small bar at the top of the screen. */
+export type ReminderStyle = 'avatar' | 'topbar'
+export type TopBarPosition = 'left' | 'center' | 'right'
+
 export interface AppSettings {
   companionName: string
   sizePreset: SizePreset
@@ -75,6 +79,8 @@ export interface AppSettings {
   shiftMode: ShiftScheduleMode
   biometricEmail: string
   biometricPromptDismissed: boolean
+  reminderStyle: ReminderStyle
+  topBarPosition: TopBarPosition
 }
 
 export interface ReminderFire {
@@ -255,6 +261,14 @@ export interface PixelmateApi {
     /** Walk to a screen edge, leave, and hide. */
     leave: () => void
     onMotion: (cb: (payload: AvatarMotion) => void) => () => void
+  }
+  topBar: {
+    /** Show a sample reminder in the top bar, e.g. after changing its position. */
+    preview: () => void
+    onPreview: (cb: (fire: ReminderFire) => void) => () => void
+    /** The bar finished closing; hide its window. */
+    closed: () => void
+    setIgnoreMouse: (ignore: boolean) => void
   }
 }
 

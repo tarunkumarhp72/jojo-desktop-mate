@@ -8,6 +8,7 @@ import type {
   PixelmateApi,
   Reminder,
   ReminderAction,
+  ReminderFire,
   ReminderId,
   SizePreset,
   AvatarState
@@ -28,6 +29,7 @@ import { applyLaunchAtLogin, ensureAutoStart } from './autostart'
 import { engine } from './reminders'
 import { shiftService } from './shift'
 import { refreshTray } from './tray'
+import { hideTopBar, openTopBar, placeTopBar, prepareTopBar, setTopBarIgnoreMouse } from './topbar'
 import {
   applySizePreset,
   createSettingsWindow,
@@ -73,6 +75,11 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
         height: 36
       })
     }
+  }
+  if ('topBarPosition' in patch) placeTopBar()
+  if (patch.reminderStyle === 'topbar') {
+    prepareTopBar()
+    hideAvatar()
   }
   if ('shiftMode' in patch) {
     broadcast(IPC.shiftChanged, shiftService.status(next))
@@ -192,10 +199,35 @@ export function registerIpc(): void {
     avatarSend(IPC.avatarPlay, payload)
   })
 
+  /* -------------------------------------------------------------- top bar */
+  ipcMain.on(IPC.topBarPreview, () => {
+    const water = listReminders().find((reminder) => reminder.id === 'water') ?? listReminders()[0]
+    if (!water) return
+    const sample: ReminderFire = {
+      reminderId: water.id,
+      message: water.message,
+      animation: water.animation,
+      durationSeconds: water.durationSeconds,
+      intervalMinutes: water.intervalMinutes,
+      firedAt: Date.now(),
+      canSnooze: true
+    }
+    void openTopBar(IPC.topBarPreview, sample)
+  })
+  ipcMain.on(IPC.topBarClosed, () => hideTopBar())
+  ipcMain.on(IPC.topBarIgnoreMouse, (_event, ignore: boolean) => setTopBarIgnoreMouse(ignore))
+  if (getSettings().reminderStyle === 'topbar') prepareTopBar()
+
   /* -------------------------------------------------------------- events */
   engine.start((event) => {
     if (event.type === 'fire') {
       const payload = event.payload
+      if (getSettings().reminderStyle === 'topbar') {
+        void openTopBar(IPC.remindersFired, payload).then(() =>
+          broadcast(IPC.remindersStatusChanged, engine.status())
+        )
+        return
+      }
       void (async (): Promise<void> => {
         const entered = await showReminderAtEdge((motion) => avatarSend(IPC.avatarMotion, motion))
         if (!entered) return

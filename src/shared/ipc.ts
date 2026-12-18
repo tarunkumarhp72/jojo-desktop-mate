@@ -57,4 +57,8 @@ export const IPC = {
   avatarMotion: 'avatar:motion',
 
   windowLeave: 'window:leave',
+
+  topBarPreview: 'topbar:preview',
+  topBarClosed: 'topbar:closed',
+  topBarIgnoreMouse: 'topbar:ignore-mouse',
 } as const

@@ -399,6 +399,12 @@ export function createDemoBridge(): PixelmateApi {
         motionListeners.add(callback)
         return () => motionListeners.delete(callback)
       }
+    },
+    topBar: {
+      preview: () => undefined,
+      onPreview: () => () => undefined,
+      closed: () => undefined,
+      setIgnoreMouse: () => undefined
     }
   }
 
