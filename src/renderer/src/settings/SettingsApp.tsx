@@ -81,7 +81,7 @@ export function SettingsApp() {
 
   return (
     <div className="pm-settings-root flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 sm:flex-row">
-      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9" />
+      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9 sm:right-auto sm:w-[196px] md:w-[228px]" />
       <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 sm:w-[196px] md:w-[228px] sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:pb-5 sm:pt-9">
         <div className="flex items-center gap-2.5 px-1 md:px-2">
           <BrandMark />
