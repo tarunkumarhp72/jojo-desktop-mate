@@ -207,6 +207,8 @@ export interface UpdateState {
   /** Download progress, 0 to 100. */
   percent?: number
   error?: string
+  /** A newer version on GitHub, for the bell. */
+  found?: UpdateNews
   /** Downloaded and waiting to install, for the bell. */
   ready?: UpdateNews
   /** Installed since jojo last ran, for the bell. */
