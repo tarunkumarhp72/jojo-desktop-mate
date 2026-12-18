@@ -27,11 +27,11 @@ It stays hidden while you work, walks onto the screen when a break is due, and w
 
 ## Download
 
-Latest version: **v1.2.3** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v1.2.3))
+Latest version: **v1.2.5** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v1.2.5))
 
 | System | File | Size |
 | :--- | :--- | :--- |
-| Windows 10/11 (x64) | [jojo-1.2.3-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.2.3/jojo-1.2.3-setup.exe) | 127 MB |
+| Windows 10/11 (x64) | [jojo-1.2.5-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.2.5/jojo-1.2.5-setup.exe) | 127 MB |
 | Ubuntu 22.04/24.04 (64-bit) | [jojo-1.0.0-amd64.deb](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.1.1/jojo-1.0.0-amd64.deb) (from v1.1.1) | 115 MB |
 
 ### Install on Windows

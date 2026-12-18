@@ -252,6 +252,8 @@ export interface PixelmateApi {
     login: (email: string, password: string) => Promise<ShiftStatus>
     logout: () => Promise<ShiftStatus>
     refresh: () => Promise<ShiftStatus>
+    /** The profile photo would not load (its link expires): fetch a fresh one. */
+    photoFailed: () => void
     /** Change today's manual shift; times are "HH:MM". */
     setManual: (patch: { start?: string; end?: string }) => Promise<ShiftStatus>
     onChange: (cb: (status: ShiftStatus) => void) => () => void
@@ -282,7 +284,7 @@ export interface PixelmateApi {
   avatar: {
     /** Ask the avatar window to act out a state (used by settings previews). */
     play: (state: AvatarState, message?: string) => void
-    onPlay: (cb: (payload: { state: AvatarState; message?: string }) => void) => () => void
+    onPlay: (cb: (payload: { state: AvatarState; message?: string; autoHide?: boolean }) => void) => () => void
     /** Walk to a screen edge, leave, and hide. */
     leave: () => void
     onMotion: (cb: (payload: AvatarMotion) => void) => () => void

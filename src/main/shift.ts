@@ -31,6 +31,7 @@ const REQUEST_TIMEOUT_MS = 30_000
 const IDLE_SECONDS = 600
 
 const RUNTIME_AUTH_KEY = 'shift.auth'
+const PHOTO_RETRY_MS = 10 * 60_000
 const RUNTIME_CACHE_KEY = 'shift.cache'
 
 interface StoredShiftAuth {
@@ -491,6 +492,8 @@ export class ShiftService extends EventEmitter {
   private retryTimer: NodeJS.Timeout | null = null
   private offline = false
   private lastAttemptAt = 0
+  /** When a fresh profile photo link was last asked for, so a broken photo cannot flood 3T. */
+  private photoAskedAt = 0
   private lastEmittedPhase: ShiftPhase | null = null
   private lastKnownDate = localDateKey()
 
@@ -550,6 +553,16 @@ export class ShiftService extends EventEmitter {
   }
 
   /** "Sync now" in the settings window. */
+  /**
+   * The photo link from 3T expires. When it stops loading, or is about to expire, ask for the
+   * profile again: at most once every 10 minutes.
+   */
+  refreshPhoto(): void {
+    if (!this.readAuth() || this.syncing || Date.now() - this.photoAskedAt < PHOTO_RETRY_MS) return
+    this.photoAskedAt = Date.now()
+    void this.refresh(false)
+  }
+
   async refreshFromUser(): Promise<ShiftStatus> {
     const sinceLast = Date.now() - this.lastAttemptAt
     if (!this.offline && sinceLast >= 0 && sinceLast < MANUAL_SYNC_GAP_MS) return this.status()
@@ -604,6 +617,8 @@ export class ShiftService extends EventEmitter {
     const punchInAt = sameDay ? (cache?.punchInAt ?? null) : null
     const shiftEndAt = sameDay ? (cache?.shiftEndAt ?? null) : null
     const connected = Boolean(auth?.email && (auth.passwordEnc || auth.passwordPlain || auth.token))
+    // Reopened windows ask for the status first: renew a photo link that has run out.
+    if (connected && isProfileImageExpiring(auth?.profileImage)) setImmediate(() => this.refreshPhoto())
     const phase = this.computePhase(settings.shiftMode, connected, punchInAt, shiftEndAt, this.lastError)
 
     return {
@@ -805,7 +820,11 @@ export class ShiftService extends EventEmitter {
   private readAuth(): StoredShiftAuth | null {
     const raw = readRuntime<StoredShiftAuth | null>(RUNTIME_AUTH_KEY, null)
     if (!raw || typeof raw !== 'object' || !raw.email) return null
-    if (!raw.tokenEnc) return raw
+    if (!raw.tokenEnc) {
+      // Saved by an older version: encrypt the token now.
+      if (raw.token) saveAuth(raw)
+      return raw
+    }
     const { tokenEnc, ...rest } = raw
     return { ...rest, token: decryptSecret({ email: raw.email, passwordEnc: tokenEnc }) ?? undefined }
   }

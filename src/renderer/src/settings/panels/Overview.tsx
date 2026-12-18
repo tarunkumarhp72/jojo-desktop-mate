@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAvatarDefinition } from '@shared/avatars'
 import type { AppSettings, AvatarState, DailyPoint, ReminderId } from '@shared/types'
+import { bridge } from '../../lib/bridge'
 import { Button, Card, Icon, type IconName } from '../ui'
 import type { DeskData } from '../useDeskData'
 
@@ -69,7 +70,11 @@ function ProfilePhoto({
           src={src!}
           alt={alt}
           onLoad={() => setImgState('loaded')}
-          onError={() => setImgState('error')}
+          onError={() => {
+            setImgState('error')
+            // The 3T photo link expires; jojo fetches a fresh one and the photo comes back.
+            bridge.shift.photoFailed()
+          }}
           className={`h-full w-full object-cover transition-opacity duration-300 ${
             imgState === 'loaded' ? 'opacity-100' : 'opacity-0'
           }`}
@@ -824,17 +829,8 @@ export function Overview({
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    <span className="flex shrink-0 items-center gap-2.5">
-                      <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
-                        {paused ? 'paused' : mins !== null ? `in ${mins}m` : `every ${item.intervalMinutes}m`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => data.play(item.animation)}
-                        className="pm-focus rounded bg-white/[0.05] px-2 py-0.5 text-[length:var(--fs-micro)] font-medium text-sand-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-sand-100"
-                      >
-                        Test
-                      </button>
+                    <span className="shrink-0 text-[length:var(--fs-micro)] tabular-nums text-sand-500">
+                      {paused ? 'paused' : mins !== null ? `in ${mins}m` : `every ${item.intervalMinutes}m`}
                     </span>
                   </li>
                 )
