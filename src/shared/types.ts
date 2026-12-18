@@ -287,6 +287,8 @@ export interface PixelmateApi {
     onPreview: (cb: (fire: ReminderFire) => void) => () => void
     /** The bar finished closing; hide its window. */
     closed: () => void
+    /** A picture of the screen behind the bar, for its frosted glass; null when it can't be taken. */
+    onBackdrop: (cb: (backdrop: { url: string; light: boolean } | null) => void) => () => void
     /** The part of the window the bar covers; clicks elsewhere go to the app underneath. */
     setShape: (rect: { x: number; y: number; width: number; height: number }) => void
   }
