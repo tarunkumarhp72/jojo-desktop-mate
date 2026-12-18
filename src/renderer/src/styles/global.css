@@ -292,3 +292,45 @@ html[data-theme='light'] .pm-shimmer {
 .animate-fade-up {
   animation: pm-fade-up 240ms ease-out both;
 }
+
+/* Top bar: a dark glass capsule. A sheen on top, a light rim, depth below and a soft shadow. */
+.tb-glass {
+  background:
+    radial-gradient(120% 90% at 22% -30%, rgb(255 255 255 / 0.16), transparent 58%),
+    linear-gradient(180deg, rgb(52 52 60 / 0.97) 0%, rgb(22 22 27 / 0.97) 48%, rgb(10 10 13 / 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 0 0 1px rgb(255 255 255 / 0.09),
+    inset 0 -10px 18px -12px rgb(0 0 0 / 0.7),
+    0 10px 22px -6px rgb(0 0 0 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.tb-face {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 2px 6px rgb(0 0 0 / 0.45);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.tb-primary {
+  background: linear-gradient(180deg, #ffffff 0%, #e6e6ea 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.tb-primary:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #f2f2f5 100%);
+}
+
+.tb-chip {
+  background: rgb(255 255 255 / 0.1);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.tb-chip:hover {
+  background: rgb(255 255 255 / 0.17);
+}

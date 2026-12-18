@@ -50,6 +50,10 @@ export type ShiftScheduleMode = 'manual' | 'biometric'
 export type ShiftPhase = 'manual' | 'unconfigured' | 'waiting_punch' | 'active' | 'ended' | 'error'
 export type AvatarChoice = 'boy' | 'girl' | 'boy-casual' | 'remy' | 'xbot' | 'robot' | 'woman'
 
+/** How a reminder appears: the walking avatar, or a small bar at the top of the screen. */
+export type ReminderStyle = 'avatar' | 'topbar'
+export type TopBarPosition = 'left' | 'center' | 'right'
+
 export interface AppSettings {
   companionName: string
   sizePreset: SizePreset
@@ -75,6 +79,8 @@ export interface AppSettings {
   shiftMode: ShiftScheduleMode
   biometricEmail: string
   biometricPromptDismissed: boolean
+  reminderStyle: ReminderStyle
+  topBarPosition: TopBarPosition
 }
 
 export interface ReminderFire {
@@ -184,6 +190,16 @@ export interface EngineStatus {
   idleMinutes: number
 }
 
+/** Where the app's own update stands. `unsupported` in development builds. */
+export interface UpdateState {
+  status: 'unsupported' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error'
+  /** The new version, once one is found. */
+  version?: string
+  /** Download progress, 0 to 100. */
+  percent?: number
+  error?: string
+}
+
 export interface PixelmateApi {
   app: {
     version: () => Promise<string>
@@ -255,6 +271,24 @@ export interface PixelmateApi {
     /** Walk to a screen edge, leave, and hide. */
     leave: () => void
     onMotion: (cb: (payload: AvatarMotion) => void) => () => void
+  }
+  updates: {
+    state: () => Promise<UpdateState>
+    /** Look for a new version now. */
+    check: () => Promise<UpdateState>
+    download: () => void
+    /** Quit, install the downloaded version and start it. */
+    install: () => void
+    onChange: (cb: (state: UpdateState) => void) => () => void
+  }
+  topBar: {
+    /** Show a sample reminder in the top bar, e.g. after changing its position. */
+    preview: () => void
+    onPreview: (cb: (fire: ReminderFire) => void) => () => void
+    /** The bar finished closing; hide its window. */
+    closed: () => void
+    /** The part of the window the bar covers; clicks elsewhere go to the app underneath. */
+    setShape: (rect: { x: number; y: number; width: number; height: number }) => void
   }
 }
 

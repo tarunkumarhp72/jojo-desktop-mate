@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import type { AppSettings, ShiftScheduleMode, ThemeMode } from '@shared/types'
+import type { AppSettings, ShiftScheduleMode, ThemeMode, UpdateState } from '@shared/types'
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
+import { useUpdate } from '../useUpdate'
 
 function formatShiftClock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -67,6 +68,23 @@ function ManualShiftRow({ data }: { data: DeskData }) {
   )
 }
 
+function updateLine(update: UpdateState): string {
+  switch (update.status) {
+    case 'none':
+      return 'You have the latest version.'
+    case 'available':
+      return `Version ${update.version} is available.`
+    case 'downloading':
+      return `Downloading version ${update.version}…`
+    case 'ready':
+      return `Version ${update.version} is ready to install.`
+    case 'error':
+      return `Couldn't check for updates. ${update.error ?? ''}`.trim()
+    default:
+      return ''
+  }
+}
+
 export function General({
   data,
   settings
@@ -75,6 +93,7 @@ export function General({
   settings: AppSettings
 }) {
   const [confirmClear, setConfirmClear] = useState(false)
+  const update = useUpdate()
   const [emailInput, setEmailInput] = useState(data.shift?.email || settings.biometricEmail || '')
   const [passwordInput, setPasswordInput] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
@@ -472,9 +491,22 @@ export function General({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">jojo</h2>
-            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">Version {data.version}</p>
+            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
+              Version {data.version}
+              {updateLine(update) ? ` · ${updateLine(update)}` : ''}
+            </p>
           </div>
           <div className="flex gap-2">
+            {update.status !== 'unsupported' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={update.status === 'checking' || update.status === 'downloading'}
+                onClick={() => void bridge.updates.check()}
+              >
+                {update.status === 'checking' ? 'Checking…' : 'Check for updates'}
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => bridge.app.reload()}>
               Reload windows
             </Button>

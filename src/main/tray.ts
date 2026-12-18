@@ -4,6 +4,7 @@ import type { AppSettings, AvatarState } from '@shared/types'
 import { applyLaunchAtLogin } from './autostart'
 import { getSettings, updateSettings } from './db'
 import { engine } from './reminders'
+import { downloadUpdate, installUpdate, updateState } from './updater'
 import {
   createSettingsWindow,
   getAvatarWindow,
@@ -29,6 +30,20 @@ function pauseLabel(settings: AppSettings): string {
   if (!settings.pausedUntil) return 'Pause reminders'
   const minutes = Math.max(1, Math.round((settings.pausedUntil - Date.now()) / 60_000))
   return `Paused (${minutes} min left)`
+}
+
+function updateItems(): Electron.MenuItemConstructorOptions[] {
+  const update = updateState()
+  if (update.status === 'available' || update.status === 'error') {
+    return [{ label: update.version ? `Update to version ${update.version}…` : 'Download the update…', click: () => downloadUpdate() }]
+  }
+  if (update.status === 'downloading') {
+    return [{ label: `Downloading update… ${update.percent ?? 0}%`, enabled: false }]
+  }
+  if (update.status === 'ready') {
+    return [{ label: 'Restart to install the update', click: () => installUpdate() }]
+  }
+  return []
 }
 
 export function refreshTray(): void {
@@ -105,6 +120,7 @@ export function refreshTray(): void {
       }
     },
     { type: 'separator' },
+    ...updateItems(),
     { label: 'Settings…', click: () => createSettingsWindow() },
     { label: 'Quit jojo', click: () => app.quit() }
   ])

@@ -1,6 +1,6 @@
 {
   "name": "jojo",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "jojo - Your Personal 3D Health Companion",
   "main": "./out/main/index.js",
   "author": "jojo",
@@ -15,6 +15,7 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "postinstall": "electron-builder install-app-deps",
     "dist:win": "npm run build && electron-builder --win --config electron-builder.yml",
+    "release:win": "npm run build && electron-builder --win --config electron-builder.yml --publish always",
     "preview:web": "vite --config vite.web-preview.config.ts",
     "build:avatar": "node scripts/build-avatar.mjs",
     "build:avatar:blender": "blender -b -P scripts/blender/build_full_animations.py",
@@ -22,7 +23,8 @@
     "build:avatar:boy": "blender -b -P scripts/blender/build_boy_animations.py"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0"
+    "better-sqlite3": "^13.2.0",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
@@ -38,6 +40,7 @@
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
+    "motion": "^12.43.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwindcss": "^4.3.5",
