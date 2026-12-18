@@ -404,7 +404,7 @@ export function createDemoBridge(): PixelmateApi {
       preview: () => undefined,
       onPreview: () => () => undefined,
       closed: () => undefined,
-      setIgnoreMouse: () => undefined
+      setSize: () => undefined
     }
   }
 

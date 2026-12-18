@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import type { AppSettings, ReminderStyle, ShiftScheduleMode, ThemeMode, TopBarPosition } from '@shared/types'
+import type { AppSettings, ShiftScheduleMode, ThemeMode } from '@shared/types'
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
@@ -64,45 +64,6 @@ function ManualShiftRow({ data }: { data: DeskData }) {
         <p className="px-4 pb-4 text-[length:var(--fs-hint)] text-sand-500">Waiting for your first login today.</p>
       )}
     </>
-  )
-}
-
-function Choice<T extends string>({
-  value,
-  options,
-  onChange
-}: {
-  value: T
-  options: { value: T; label: string }[]
-  onChange: (value: T) => void
-}) {
-  return (
-    <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          aria-pressed={value === opt.value}
-          onClick={() => onChange(opt.value)}
-          className={`pm-focus rounded-md px-3 py-1 text-[length:var(--fs-hint)] font-medium transition ${
-            value === opt.value ? 'bg-mint-400 text-carbon-950 shadow-sm' : 'text-sand-300 hover:text-sand-100'
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** A tiny screen showing where the bar opens. */
-function TopBarSketch({ position }: { position: TopBarPosition }) {
-  const left = position === 'left' ? 6 : position === 'right' ? 58 : 32
-  return (
-    <svg viewBox="0 0 96 56" className="h-14 w-24 shrink-0" aria-hidden>
-      <rect x="0.5" y="0.5" width="95" height="55" rx="6" fill="none" stroke="currentColor" strokeOpacity="0.35" className="text-sand-500" />
-      <rect x={left} y="5" width="32" height="9" rx="4.5" className="fill-sand-100" />
-    </svg>
   )
 }
 
@@ -179,48 +140,6 @@ export function General({
             })}
           </div>
         </Row>
-      </Card>
-
-      <Card className="mb-4">
-        <Row
-          title="Reminder style"
-          hint="Let the avatar walk onto your screen, or show a small bar at the top, like the notch on a MacBook."
-        >
-          <Choice<ReminderStyle>
-            value={settings.reminderStyle ?? 'avatar'}
-            options={[
-              { value: 'avatar', label: 'Avatar' },
-              { value: 'topbar', label: 'Top bar' }
-            ]}
-            onChange={(reminderStyle) => void data.updateSettings({ reminderStyle })}
-          />
-        </Row>
-        {settings.reminderStyle === 'topbar' && (
-          <>
-            <div className="h-px bg-white/5" />
-            <Row title="Top bar position" hint="Where the bar opens on your main screen.">
-              <div className="flex items-center gap-3">
-                <TopBarSketch position={settings.topBarPosition ?? 'center'} />
-                <div className="flex flex-col items-end gap-2">
-                  <Choice<TopBarPosition>
-                    value={settings.topBarPosition ?? 'center'}
-                    options={[
-                      { value: 'left', label: 'Top left' },
-                      { value: 'center', label: 'Top center' },
-                      { value: 'right', label: 'Top right' }
-                    ]}
-                    onChange={(topBarPosition) =>
-                      void data.updateSettings({ topBarPosition }).then(() => bridge.topBar.preview())
-                    }
-                  />
-                  <Button variant="ghost" size="sm" onClick={() => bridge.topBar.preview()}>
-                    Show a sample
-                  </Button>
-                </div>
-              </div>
-            </Row>
-          </>
-        )}
       </Card>
 
       <Card className="mb-4">

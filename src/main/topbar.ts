@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import type { TopBarPosition } from '@shared/types'
 import { getSettings } from './db'
 
-/** Room for the open bar; the window is see-through and lets clicks pass outside the bar. */
-const WIDTH = 460
-const HEIGHT = 160
+/** The window is exactly the size of the bar, so clicks beside it go to the app underneath. */
+const OPEN = { width: 420, height: 120 }
 const EDGE = 12
+const TOP = 8
 
 let topBarWindow: BrowserWindow | null = null
 let loaded: Promise<void> | null = null
+let size = OPEN
 
 function bounds(position: TopBarPosition): Electron.Rectangle {
   // The primary display's work area starts below a top panel, such as Ubuntu's.
@@ -18,14 +19,15 @@ function bounds(position: TopBarPosition): Electron.Rectangle {
     position === 'left'
       ? area.x + EDGE
       : position === 'right'
-        ? area.x + area.width - WIDTH - EDGE
-        : area.x + Math.round((area.width - WIDTH) / 2)
-  return { x, y: area.y, width: WIDTH, height: HEIGHT }
+        ? area.x + area.width - size.width - EDGE
+        : area.x + Math.round((area.width - size.width) / 2)
+  return { x, y: area.y + TOP, width: size.width, height: size.height }
 }
 
 function ensureWindow(): { win: BrowserWindow; ready: Promise<void> } {
   if (topBarWindow && !topBarWindow.isDestroyed() && loaded) return { win: topBarWindow, ready: loaded }
 
+  size = OPEN
   const win = new BrowserWindow({
     ...bounds(getSettings().topBarPosition),
     show: false,
@@ -53,7 +55,6 @@ function ensureWindow(): { win: BrowserWindow; ready: Promise<void> } {
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  win.setIgnoreMouseEvents(true, { forward: true })
   win.on('closed', () => {
     topBarWindow = null
     loaded = null
@@ -78,10 +79,17 @@ export async function openTopBar(channel: string, payload: unknown): Promise<voi
   const { win, ready } = ensureWindow()
   await ready
   if (win.isDestroyed()) return
+  size = OPEN
   win.setBounds(bounds(getSettings().topBarPosition))
   win.showInactive()
   win.setAlwaysOnTop(true, 'screen-saver')
   win.webContents.send(channel, payload)
+}
+
+/** The bar grows and shrinks; keep the window around it, pinned to the chosen side. */
+export function sizeTopBar(next: { width: number; height: number }): void {
+  size = { width: Math.round(next.width), height: Math.round(next.height) }
+  if (topBarWindow && !topBarWindow.isDestroyed()) topBarWindow.setBounds(bounds(getSettings().topBarPosition))
 }
 
 export function placeTopBar(): void {
@@ -89,11 +97,5 @@ export function placeTopBar(): void {
 }
 
 export function hideTopBar(): void {
-  if (!topBarWindow || topBarWindow.isDestroyed()) return
-  topBarWindow.setIgnoreMouseEvents(true, { forward: true })
-  topBarWindow.hide()
-}
-
-export function setTopBarIgnoreMouse(ignore: boolean): void {
-  topBarWindow?.setIgnoreMouseEvents(ignore, { forward: true })
+  topBarWindow?.hide()
 }

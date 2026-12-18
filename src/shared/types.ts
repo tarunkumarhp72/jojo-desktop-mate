@@ -268,7 +268,8 @@ export interface PixelmateApi {
     onPreview: (cb: (fire: ReminderFire) => void) => () => void
     /** The bar finished closing; hide its window. */
     closed: () => void
-    setIgnoreMouse: (ignore: boolean) => void
+    /** Size the window to the bar, so it takes no clicks beside it. */
+    setSize: (size: { width: number; height: number }) => void
   }
 }
 

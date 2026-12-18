@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import type { AppSettings } from '@shared/types'
 import { bridge } from '../lib/bridge'
 import { useTopBar, type BarPhase } from './useTopBar'
@@ -48,6 +48,21 @@ function Face({ src, size, progress }: { src: string; size: number; progress: nu
 export function TopBarApp() {
   const bar = useTopBar()
   const { settings, phase, fire } = bar
+  const position = settings?.topBarPosition ?? 'center'
+
+  // Keep the window around the bar: big enough for the bigger of the old and new size while it
+  // animates, then exactly the new size, so it never takes clicks meant for the app underneath.
+  const previous = useRef<BarPhase>('closed')
+  useEffect(() => {
+    if (phase === 'closed') return
+    const before = SIZE[previous.current]
+    const after = SIZE[phase]
+    previous.current = phase
+    bridge.topBar.setSize({ width: Math.max(before.width, after.width), height: Math.max(before.height, after.height) })
+    const settle = window.setTimeout(() => bridge.topBar.setSize(after), 450)
+    return () => window.clearTimeout(settle)
+  }, [phase])
+
   if (!settings) return null
 
   const size = SIZE[phase]
@@ -62,18 +77,16 @@ export function TopBarApp() {
   }
 
   return (
-    <div className="flex h-full w-full items-start pt-2" style={{ justifyContent: ALIGN[settings.topBarPosition] }}>
+    <div className="flex h-full w-full items-start" style={{ justifyContent: ALIGN[position] }}>
       <div
         role={wide ? 'alertdialog' : undefined}
         aria-label={wide ? 'jojo reminder' : undefined}
-        onPointerEnter={() => bridge.topBar.setIgnoreMouse(false)}
-        onPointerLeave={() => bridge.topBar.setIgnoreMouse(true)}
         style={pill}
         className="relative overflow-hidden bg-[#0b0b0c] text-white ring-1 ring-white/10 transition-[width,height,border-radius,opacity,transform] duration-[420ms] ease-[cubic-bezier(.2,.9,.3,1.12)]"
       >
         {/* Small: just the face, as the bar grows or shrinks. */}
         <div
-          className="absolute inset-0 flex items-center justify-center transition-opacity duration-150"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-150"
           style={{ opacity: phase === 'small' ? 1 : 0 }}
         >
           <Face src={face} size={22} progress={null} />
@@ -143,7 +156,7 @@ export function TopBarApp() {
         )}
 
         <div
-          className="absolute inset-0 flex items-center gap-3 px-4 transition-opacity duration-200"
+          className="pointer-events-none absolute inset-0 flex items-center gap-3 px-4 transition-opacity duration-200"
           style={{ opacity: phase === 'note' ? 1 : 0, transitionDelay: phase === 'note' ? '150ms' : '0ms' }}
           aria-live="polite"
         >
