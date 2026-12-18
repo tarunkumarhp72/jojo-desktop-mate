@@ -40,7 +40,16 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
 
   return useMemo(() => {
     const list: Notice[] = []
-    if (update.status === 'available' || update.status === 'downloading') {
+    if (update.status === 'available' && update.found) {
+      list.push({
+        id: `update:found:${update.found.version}`,
+        title: `Version ${update.found.version} is available`,
+        detail: update.found.notes.length > 0 ? "What's new:" : 'Download it when you are ready.',
+        points: update.found.notes,
+        at: update.found.at,
+        action: { label: 'Download', run: () => bridge.updates.download() }
+      })
+    } else if (update.status === 'downloading') {
       list.push({
         id: `update:downloading:${update.version}`,
         title: `Downloading version ${update.version}`,
@@ -50,7 +59,7 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
       list.push({
         id: `update:ready:${update.ready.version}`,
         title: `Version ${update.ready.version} is ready`,
-        detail: 'It installs on its own when you lock the PC or step away.',
+        detail: 'It installs when you close jojo or restart the PC.',
         points: update.ready.notes,
         at: update.ready.at,
         action: { label: 'Restart now', run: () => bridge.updates.install() }

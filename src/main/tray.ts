@@ -37,7 +37,10 @@ function updateItems(): Electron.MenuItemConstructorOptions[] {
   if (update.status === 'error' && update.version) {
     return [{ label: `Try the update to version ${update.version} again`, click: () => downloadUpdate() }]
   }
-  if (update.status === 'available' || update.status === 'downloading') {
+  if (update.status === 'available') {
+    return [{ label: `Download version ${update.version}`, click: () => downloadUpdate() }]
+  }
+  if (update.status === 'downloading') {
     return [{ label: `Downloading update… ${update.percent ?? 0}%`, enabled: false }]
   }
   if (update.status === 'ready') {

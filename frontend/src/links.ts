@@ -1,9 +1,11 @@
-export const VERSION = 'v1.1.1'
+export const VERSION = 'v1.2.3'
 export const REPO = 'https://github.com/tarunkumarhp72/jojo-desktop-mate'
 export const RELEASE = `${REPO}/releases/tag/${VERSION}`
 
-const FILES = `${REPO}/releases/download/${VERSION}`
-export const WINDOWS_FILE = 'jojo-1.0.0-setup.exe'
+export const WINDOWS_FILE = 'jojo-1.2.3-setup.exe'
+export const WINDOWS_URL = `${REPO}/releases/download/${VERSION}/${WINDOWS_FILE}`
+
+// The Ubuntu package has not been rebuilt since v1.1.1, so it still comes from that release.
+const UBUNTU_RELEASE = 'v1.1.1'
 export const UBUNTU_FILE = 'jojo-1.0.0-amd64.deb'
-export const WINDOWS_URL = `${FILES}/${WINDOWS_FILE}`
-export const UBUNTU_URL = `${FILES}/${UBUNTU_FILE}`
+export const UBUNTU_URL = `${REPO}/releases/download/${UBUNTU_RELEASE}/${UBUNTU_FILE}`
