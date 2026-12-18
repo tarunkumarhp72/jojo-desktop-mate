@@ -33,14 +33,7 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
 
   return useMemo(() => {
     const list: Notice[] = []
-    if (update.status === 'available') {
-      list.push({
-        id: `update:available:${update.version}`,
-        title: `Version ${update.version} is available`,
-        detail: 'Download it now; it installs when you restart jojo.',
-        action: { label: 'Download update', run: () => bridge.updates.download() }
-      })
-    } else if (update.status === 'downloading') {
+    if (update.status === 'available' || update.status === 'downloading') {
       list.push({
         id: `update:downloading:${update.version}`,
         title: `Downloading version ${update.version}`,
@@ -49,9 +42,9 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
     } else if (update.status === 'ready') {
       list.push({
         id: `update:ready:${update.version}`,
-        title: `Version ${update.version} is ready to install`,
-        detail: 'Restart jojo to finish. Your reminders and history stay as they are.',
-        action: { label: 'Restart and update', run: () => bridge.updates.install() }
+        title: `Version ${update.version} is ready`,
+        detail: 'It installs on its own when you lock the PC or step away.',
+        action: { label: 'Restart now', run: () => bridge.updates.install() }
       })
     } else if (update.status === 'error' && update.version) {
       list.push({
