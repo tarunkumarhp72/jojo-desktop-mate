@@ -5,26 +5,26 @@ import { SpeechBubble } from './SpeechBubble'
 import { Toolbar } from './Toolbar'
 import { useAvatarEngine } from './useAvatarEngine'
 
+const HOVER_GRACE_MS = 600
+
 export function AvatarApp() {
   const { settings, state, bubble, walkingDirection, canCountDown, primary, defer, dismiss } = useAvatarEngine()
   const [clickThroughHint, setClickThroughHint] = useState(false)
   const [hovered, setHovered] = useState(false)
   const previousClickThrough = useRef<boolean | null>(null)
   const dragRef = useRef<HTMLDivElement>(null)
+  const cursor = useRef<{ x: number; y: number } | null>(null)
+  const overAvatar = useRef(false)
+  const refreshPointer = useRef<() => void>(() => {})
 
   /* ------------------------------------------------------------- dragging */
   useEffect(() => {
     const end = (): void => bridge.window.dragEnd()
-    const clearHover = (): void => setHovered(false)
     window.addEventListener('pointerup', end)
     window.addEventListener('blur', end)
-    window.addEventListener('blur', clearHover)
-    document.addEventListener('mouseleave', clearHover)
     return () => {
       window.removeEventListener('pointerup', end)
       window.removeEventListener('blur', end)
-      window.removeEventListener('blur', clearHover)
-      document.removeEventListener('mouseleave', clearHover)
     }
   }, [])
 
@@ -34,35 +34,73 @@ export function AvatarApp() {
   }
 
   /* -------------------------------------------------- click-through pointer */
+  const onCursorOverAvatar = useCallback((over: boolean) => {
+    overAvatar.current = over
+    refreshPointer.current()
+  }, [])
+
   useEffect(() => {
     if (!settings) return
 
     let interactive: boolean | null = null
+    let pressed = false
+    let hideTimer = 0
+
     const setInteractive = (next: boolean): void => {
       if (next === interactive) return
       interactive = next
-      // Pass clicks through transparent space around the avatar (and through the body in click-through mode).
+      // Only the drawn avatar, the bubble and the visible controls take the mouse; the rest of the window lets it through.
       bridge.window.setIgnoreMouse(!next)
+    }
+    const hover = (next: boolean): void => {
+      window.clearTimeout(hideTimer)
+      if (next) setHovered(true)
+      // Leave time to cross the empty gap between the avatar and its controls.
+      else hideTimer = window.setTimeout(() => setHovered(false), HOVER_GRACE_MS)
+    }
+    const refresh = (): void => {
+      // A drag must keep the mouse until release, even if the avatar sways away from the cursor.
+      if (pressed) return
+      const point = cursor.current
+      const element = point ? document.elementFromPoint(point.x, point.y) : null
+      const onBody = element !== null && element === dragRef.current && overAvatar.current
+      hover(onBody || Boolean(element?.closest('[data-toolbar="true"]')))
+      setInteractive((onBody && !settings.clickThrough) || Boolean(element?.closest('[data-interactive="true"]')))
+    }
+    refreshPointer.current = refresh
+
+    const move = (event: MouseEvent): void => {
+      cursor.current = { x: event.clientX, y: event.clientY }
+      refresh()
+    }
+    const leave = (): void => {
+      cursor.current = null
+      refresh()
+    }
+    const press = (): void => {
+      pressed = true
+    }
+    const release = (): void => {
+      pressed = false
+      refresh()
     }
 
     setInteractive(false)
-    const check = (event: { clientX: number; clientY: number }): void => {
-      const element = document.elementFromPoint(event.clientX, event.clientY)
-      const overDrag = Boolean(dragRef.current && (element === dragRef.current || dragRef.current.contains(element)))
-      if (settings.clickThrough) setHovered(overDrag || Boolean(element?.closest('[data-toolbar="true"]')))
-      const next = Boolean(element?.closest('[data-interactive="true"]'))
-      setInteractive(next)
-    }
-    const release = (): void => setInteractive(false)
-
-    window.addEventListener('pointermove', check)
-    window.addEventListener('mousemove', check)
-    document.addEventListener('mouseleave', release)
+    refresh()
+    window.addEventListener('mousemove', move)
+    document.addEventListener('mouseleave', leave)
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
     window.addEventListener('blur', release)
     return () => {
-      window.removeEventListener('pointermove', check)
-      window.removeEventListener('mousemove', check)
-      document.removeEventListener('mouseleave', release)
+      refreshPointer.current = () => {}
+      window.clearTimeout(hideTimer)
+      window.removeEventListener('mousemove', move)
+      document.removeEventListener('mouseleave', leave)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
       window.removeEventListener('blur', release)
       bridge.window.setIgnoreMouse(false)
     }
@@ -116,17 +154,16 @@ export function AvatarApp() {
           subtleMotion={!settings.clickThrough}
           walkingDirection={walkingDirection}
           avatarChoice={settings.avatarChoice ?? 'girl'}
+          cursor={cursor}
+          onCursorOverAvatar={onCursorOverAvatar}
         />
       </div>
 
-      {/* Everything below the head is a drag handle for the frameless window. */}
+      {/* Drag handle for the frameless window; only the part the avatar covers takes the mouse. */}
       <div
         ref={dragRef}
-        data-interactive={settings.clickThrough ? undefined : 'true'}
         onPointerDown={settings.clickThrough ? undefined : startDrag}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-        className={`absolute inset-x-[18%] bottom-0 top-[30%] z-10 ${settings.clickThrough ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`absolute inset-x-0 bottom-0 top-[28%] z-10 ${settings.clickThrough ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
         title={settings.clickThrough ? undefined : 'Drag to move'}
       />
 
@@ -144,7 +181,6 @@ export function AvatarApp() {
       <Toolbar
         settings={settings}
         visible={hovered}
-        onHoverChange={setHovered}
         onTogglePin={togglePin}
         onToggleClickThrough={toggleClickThrough}
       />

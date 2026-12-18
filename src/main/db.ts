@@ -103,8 +103,7 @@ export function getSettings(): AppSettings {
 
   return {
     ...DEFAULT_SETTINGS,
-    ...stored,
-    quietHours: { ...DEFAULT_SETTINGS.quietHours, ...(stored.quietHours as object | undefined) }
+    ...stored
   } as AppSettings
 }
 

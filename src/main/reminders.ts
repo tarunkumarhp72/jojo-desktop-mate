@@ -1,6 +1,7 @@
 import { powerMonitor } from 'electron'
 import type { EngineStatus, Reminder, ReminderFire, ReminderId } from '@shared/types'
 import { getSettings, listReminders, logEvent, readRuntime, updateSettings, writeRuntime } from './db'
+import { shiftService } from './shift'
 
 type EngineEvent =
   | { type: 'fire'; payload: ReminderFire }
@@ -8,29 +9,42 @@ type EngineEvent =
   | { type: 'status'; payload: EngineStatus }
 
 const TICK_MS = 10_000
-/** Never stack reminders on top of each other. */
-const GLOBAL_GAP_MS = 90_000
+/** Breathing room between two different reminders. */
+const GLOBAL_GAP_MS = 5 * 60_000
+/** Floor for reminders set to repeat faster than the gap; a bubble stays up to 75 s. */
+const MIN_GAP_MS = 90_000
 /** If the user is away this long, hold reminders until they are back. */
 const IDLE_HOLD_SECONDS = 240
+/** Held longer than this (about ten minutes away, counting the idle hold), reminders count as missed. */
+const MISSED_AFTER_MS = 6 * 60_000
+
+const RUNTIME_KEY = 'reminders.schedule'
+
+interface Schedule {
+  /** Start of the shift these times belong to. */
+  shiftStart: number | null
+  /** When each reminder's current interval began. */
+  base: Record<string, number>
+  /** "Remind me later" times; these win over the interval. */
+  snoozeAt: Record<string, number>
+}
 
 export class ReminderEngine {
   private timer: NodeJS.Timeout | null = null
   // Loaded in start() so constructing the engine never touches the database.
-  private lastFired: Record<string, number> = {}
+  private schedule: Schedule = { shiftStart: null, base: {}, snoozeAt: {} }
   private lastGlobalFire = 0
+  /** Last tick on which a reminder could have been shown. Zero after launch, so nothing overdue survives a restart. */
+  private lastAvailableAt = 0
+  private shown: { id: ReminderId; preview: boolean; canSnooze: boolean } | null = null
   private emit: (event: EngineEvent) => void = () => {}
 
   start(onEvent: (event: EngineEvent) => void): void {
     this.emit = onEvent
-    this.lastFired = readRuntime<Record<string, number>>('lastFired', {})
-    const now = Date.now()
-    for (const reminder of listReminders()) {
-      if (!this.lastFired[reminder.id]) this.lastFired[reminder.id] = now
-    }
-    writeRuntime('lastFired', this.lastFired)
-
+    this.schedule = readRuntime<Schedule>(RUNTIME_KEY, this.schedule)
     this.timer = setInterval(() => this.tick(), TICK_MS)
     this.timer.unref?.()
+    this.tick()
     this.emit({ type: 'status', payload: this.status() })
   }
 
@@ -42,46 +56,83 @@ export class ReminderEngine {
   private tick(): void {
     const now = Date.now()
     const settings = getSettings()
-    const reminders = listReminders()
+
+    if (powerMonitor.getSystemIdleState(60) === 'active') shiftService.noteUserPresent()
 
     if (settings.pausedUntil && settings.pausedUntil > now) return
-    if (settings.pausedUntil && settings.pausedUntil <= now) updateSettings({ pausedUntil: null })
+    if (settings.pausedUntil) updateSettings({ pausedUntil: null })
+    if (powerMonitor.getSystemIdleTime() > IDLE_HOLD_SECONDS) return
 
-    const idleSeconds = powerMonitor.getSystemIdleTime()
-    if (idleSeconds > IDLE_HOLD_SECONDS) {
-      // The user stepped away. Shift the schedule so nothing piles up while away,
-      // and let the first reminder land shortly after they are back.
-      for (const reminder of reminders) {
-        const interval = reminder.intervalMinutes * 60_000
-        const overdue = now - this.lastFired[reminder.id]
-        if (overdue >= interval) this.lastFired[reminder.id] = now - interval + 45_000
-      }
-      this.persist()
-      return
-    }
+    const shift = shiftService.activeShift(settings)
+    if (!shift) return
 
-    if (now - this.lastGlobalFire < GLOBAL_GAP_MS) return
-    if (isQuietHours(settings.quietHours)) return
+    const reminders = listReminders()
+    this.realign(reminders, shift.startAt, now)
 
-    const due = reminders
+    const next = reminders
       .filter((reminder) => reminder.enabled)
-      .map((reminder) => ({
-        reminder,
-        overdue: now - this.lastFired[reminder.id] - reminder.intervalMinutes * 60_000
-      }))
-      .filter((entry) => entry.overdue >= 0)
-      .sort((a, b) => b.overdue - a.overdue)
-
-    const next = due[0]
+      .map((reminder) => ({ reminder, dueAt: this.dueAt(reminder) }))
+      .filter((entry) => entry.dueAt <= now)
+      .sort((a, b) => a.dueAt - b.dueAt)[0]?.reminder
     if (!next) return
-    this.fireReminder(next.reminder)
+
+    const gap = Math.max(MIN_GAP_MS, Math.min(GLOBAL_GAP_MS, next.intervalMinutes * 60_000))
+    if (now - this.lastGlobalFire < gap) return
+    this.fireReminder(next)
   }
 
-  fireReminder(reminder: Reminder): void {
-    const now = Date.now()
-    this.lastFired[reminder.id] = now
-    this.lastGlobalFire = now
+  /** Count from the shift start, and drop whatever came due while nobody could see it. */
+  private realign(reminders: Reminder[], shiftStart: number, now: number): void {
+    const newShift = this.schedule.shiftStart !== shiftStart
+    if (newShift) this.schedule = { shiftStart, base: {}, snoozeAt: {} }
+
+    const missed = newShift || now - this.lastAvailableAt > MISSED_AFTER_MS
+    this.lastAvailableAt = now
+
+    let changed = newShift
+    for (const reminder of reminders) {
+      if (this.schedule.base[reminder.id] === undefined) {
+        // At the shift start everything counts from it; a reminder added later counts from now.
+        this.schedule.base[reminder.id] = newShift ? shiftStart : now
+        changed = true
+      }
+      if (!reminder.enabled) {
+        // Keeps a reminder that is switched on mid-shift from firing at once.
+        this.restart(reminder.id, now)
+      } else if (missed && this.dueAt(reminder) <= now) {
+        this.restart(reminder.id, now)
+        changed = true
+      }
+    }
+    if (!changed) return
     this.persist()
+    this.emit({ type: 'status', payload: this.status() })
+  }
+
+  private dueAt(reminder: Reminder): number {
+    return (
+      this.schedule.snoozeAt[reminder.id] ??
+      (this.schedule.base[reminder.id] ?? Date.now()) + reminder.intervalMinutes * 60_000
+    )
+  }
+
+  /** Begin a full interval from `now`. */
+  private restart(id: ReminderId, now: number): void {
+    this.schedule.base[id] = now
+    delete this.schedule.snoozeAt[id]
+  }
+
+  /** `preview` shows the reminder from the settings window without disturbing the schedule. */
+  fireReminder(reminder: Reminder, preview = false): void {
+    const now = Date.now()
+    // "Remind me later" works once; the repeat goes back to the normal interval.
+    const canSnooze = this.schedule.snoozeAt[reminder.id] === undefined
+    this.shown = { id: reminder.id, preview, canSnooze }
+    this.lastGlobalFire = now
+    if (!preview) {
+      this.restart(reminder.id, now)
+      this.persist()
+    }
 
     this.emit({
       type: 'fire',
@@ -91,13 +142,13 @@ export class ReminderEngine {
         animation: reminder.animation,
         durationSeconds: reminder.durationSeconds,
         intervalMinutes: reminder.intervalMinutes,
-        firedAt: now
+        firedAt: now,
+        canSnooze
       }
     })
     this.emit({ type: 'status', payload: this.status() })
   }
 
-  /** Manual preview from the settings window. Does not disturb the schedule. */
   preview(reminderId: ReminderId): Reminder | undefined {
     return listReminders().find((r) => r.id === reminderId)
   }
@@ -105,21 +156,16 @@ export class ReminderEngine {
   acknowledge(reminderId: ReminderId, action: 'completed' | 'snoozed' | 'dismissed'): void {
     logEvent(reminderId, action)
 
-    const reminder = listReminders().find((r) => r.id === reminderId)
-    if (action === 'snoozed' && reminder) {
-      const settings = getSettings()
-      const interval = reminder.intervalMinutes * 60_000
-      this.lastFired[reminderId] = Date.now() - interval + settings.snoozeMinutes * 60_000
-      this.persist()
-    }
+    const now = Date.now()
+    const shown = this.shown?.id === reminderId ? this.shown : null
+    this.shown = null
+    this.lastGlobalFire = now
 
-    if (action === 'completed') {
-      this.lastGlobalFire = Date.now()
-    }
-
-    if (action === 'dismissed') {
-      // Dismissing still resets the clock; otherwise it would fire every tick.
-      this.lastFired[reminderId] = Date.now()
+    if (!shown?.preview) {
+      this.restart(reminderId, now)
+      if (action === 'snoozed' && shown?.canSnooze) {
+        this.schedule.snoozeAt[reminderId] = now + getSettings().snoozeMinutes * 60_000
+      }
       this.persist()
     }
 
@@ -135,41 +181,26 @@ export class ReminderEngine {
   }
 
   status(): EngineStatus {
-    const reminders = listReminders()
+    const settings = getSettings()
+    const shift = shiftService.activeShift(settings)
     const nextFireAt: Partial<Record<ReminderId, number>> = {}
-    for (const reminder of reminders) {
-      if (!reminder.enabled) continue
-      nextFireAt[reminder.id] =
-        (this.lastFired[reminder.id] ?? Date.now()) + reminder.intervalMinutes * 60_000
+    if (shift && this.schedule.shiftStart === shift.startAt) {
+      for (const reminder of listReminders()) {
+        const dueAt = this.dueAt(reminder)
+        if (reminder.enabled && dueAt < shift.endAt) nextFireAt[reminder.id] = dueAt
+      }
     }
 
     return {
-      pausedUntil: getSettings().pausedUntil,
+      pausedUntil: settings.pausedUntil,
       nextFireAt,
       idleMinutes: Math.round(powerMonitor.getSystemIdleTime() / 60)
     }
   }
 
   private persist(): void {
-    writeRuntime('lastFired', this.lastFired)
+    writeRuntime(RUNTIME_KEY, this.schedule)
   }
-}
-
-export function isQuietHours(quiet: { enabled: boolean; start: string; end: string }, now = new Date()): boolean {
-  if (!quiet.enabled) return false
-
-  const parse = (value: string): number => {
-    const [h, m] = value.split(':').map(Number)
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return 0
-    return h * 60 + m
-  }
-
-  const start = parse(quiet.start)
-  const end = parse(quiet.end)
-  if (start === end) return false
-
-  const minutes = now.getHours() * 60 + now.getMinutes()
-  return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end
 }
 
 export const engine = new ReminderEngine()

@@ -1,9 +1,11 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor } from 'electron'
+import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
 import { createAvatarWindow, createSettingsWindow, getAvatarWindow, showAvatar } from './windows'
 import { engine } from './reminders'
+import { shiftService } from './shift'
 
 const hiddenLaunch = process.argv.includes('--hidden')
 
@@ -16,21 +18,24 @@ if (!app.requestSingleInstanceLock()) {
     else createAvatarWindow()
   })
 
-  app.setName('jojo-desktop-mate')
-  app.setAppUserModelId('com.jojo-desktop-mate.app')
+  app.setName('jojo')
+  app.setAppUserModelId('com.jojo.app')
 
   app.whenReady().then(() => {
     initDb()
     nativeTheme.themeSource = getSettings().theme ?? 'system'
     registerIpc()
+    ensureAutoStart()
     createTray()
 
     createAvatarWindow()
     if (!hiddenLaunch) {
-      // First run deserves a proper welcome; afterwards stay out of the way.
+      // First run (or first launch before 3T linking is decided) opens Settings automatically.
+      const settings = getSettings()
       const seen = readRuntime('hasSeenSettings', false)
-      if (!seen) {
-        writeRuntime('hasSeenSettings', true)
+      const needs3tPrompt = !settings.biometricPromptDismissed && !shiftService.status(settings).connected
+      if (!seen || needs3tPrompt) {
+        if (!seen) writeRuntime('hasSeenSettings', true)
         createSettingsWindow()
       }
     }
@@ -38,7 +43,11 @@ if (!app.requestSingleInstanceLock()) {
     powerMonitor.on('resume', () => {
       // Windows resuming from sleep should not immediately bombard the user.
       engine.pause(1)
+      shiftService.onSystemResume()
     })
+
+    // Win+L then password does not restart the app, so sync 3T whenever the user comes back.
+    powerMonitor.on('unlock-screen', () => shiftService.syncNow())
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createAvatarWindow()
@@ -50,10 +59,11 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('before-quit', () => {
+    shiftService.stop()
     engine.stop()
   })
 
   process.on('uncaughtException', (error) => {
-    console.error('[jojo-desktop-mate] uncaught exception', error)
+    console.error('[jojo] uncaught exception', error)
   })
 }

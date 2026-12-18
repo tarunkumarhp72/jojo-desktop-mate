@@ -24,7 +24,10 @@ import {
   updateReminder,
   updateSettings
 } from './db'
+import { applyLaunchAtLogin, ensureAutoStart } from './autostart'
 import { engine } from './reminders'
+import { shiftService } from './shift'
+import { refreshTray } from './tray'
 import {
   applySizePreset,
   createSettingsWindow,
@@ -55,14 +58,6 @@ function avatarSend(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
 }
 
-function applyLaunchAtLogin(enabled: boolean): void {
-  if (!app.isPackaged) return
-  app.setLoginItemSettings({
-    openAtLogin: enabled,
-    args: enabled ? ['--hidden'] : []
-  })
-}
-
 function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
   if ('alwaysOnTop' in patch) setAlwaysOnTop(next.alwaysOnTop)
   if ('clickThrough' in patch) setIgnoreMouse(next.clickThrough)
@@ -78,6 +73,10 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
         height: 36
       })
     }
+  }
+  if ('shiftMode' in patch) {
+    broadcast(IPC.shiftChanged, shiftService.status(next))
+    if (next.shiftMode === 'biometric') shiftService.syncNow()
   }
   broadcast(IPC.settingsChanged, next)
 }
@@ -124,7 +123,7 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.remindersFireNow, (_event, id: ReminderId) => {
     const reminder = engine.preview(id)
     if (!reminder) return
-    engine.fireReminder(reminder)
+    engine.fireReminder(reminder, true)
   })
 
   ipcMain.handle(IPC.statsGet, () => getStats())
@@ -133,6 +132,22 @@ export function registerIpc(): void {
     broadcast(IPC.statsChanged, stats)
     return stats
   })
+
+  /* ---------------------------------------------------------------- shift */
+  ipcMain.handle(IPC.shiftStatus, () => shiftService.status())
+  ipcMain.handle(IPC.shiftLogin, async (_event, payload: { email: string; password: string }) => {
+    const status = await shiftService.login(payload.email, payload.password)
+    if (ensureAutoStart()) refreshTray()
+    broadcast(IPC.settingsChanged, getSettings())
+    return status
+  })
+  ipcMain.handle(IPC.shiftLogout, () => {
+    const status = shiftService.logout()
+    broadcast(IPC.settingsChanged, getSettings())
+    return status
+  })
+  ipcMain.handle(IPC.shiftRefresh, () => shiftService.refreshFromUser())
+  ipcMain.handle(IPC.shiftManual, (_event, patch: { start?: string; end?: string }) => shiftService.setManualShift(patch))
 
   /* --------------------------------------------------------------- window */
   ipcMain.on(IPC.windowIgnoreMouse, (_event, ignore: boolean) => setIgnoreMouse(ignore))
@@ -194,6 +209,12 @@ export function registerIpc(): void {
       broadcast(IPC.remindersStatusChanged, event.payload)
     }
   })
+
+  shiftService.on('change', (status) => {
+    broadcast(IPC.shiftChanged, status)
+    broadcast(IPC.remindersStatusChanged, engine.status())
+  })
+  shiftService.start()
 }
 
 export function sendToAvatar(channel: string, payload: unknown): void {
