@@ -399,6 +399,19 @@ export function createDemoBridge(): PixelmateApi {
         motionListeners.add(callback)
         return () => motionListeners.delete(callback)
       }
+    },
+    updates: {
+      state: async () => ({ status: 'unsupported' as const }),
+      check: async () => ({ status: 'unsupported' as const }),
+      download: () => undefined,
+      install: () => undefined,
+      onChange: () => () => undefined
+    },
+    topBar: {
+      preview: () => undefined,
+      onPreview: () => () => undefined,
+      closed: () => undefined,
+      setShape: () => undefined
     }
   }
 

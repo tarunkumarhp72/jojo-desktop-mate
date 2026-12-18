@@ -6,6 +6,7 @@ import { Reminders } from './panels/Reminders'
 import { Link3tModal } from './Link3tModal'
 import { Icon, type IconName } from './ui'
 import { useDeskData } from './useDeskData'
+import { UpdateBanner } from './UpdateBanner'
 
 type Tab = 'overview' | 'reminders' | 'avatar' | 'general'
 
@@ -151,6 +152,7 @@ export function SettingsApp() {
         <div className="hidden h-9 shrink-0 border-b border-white/[0.07] bg-carbon-950 sm:block" />
         <main className="pm-scroll flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1680px] px-5 pb-12 pt-5 sm:px-8 sm:pt-6 lg:px-12">
+            <UpdateBanner />
             {tab === 'overview' && (
               <Overview
                 data={data}

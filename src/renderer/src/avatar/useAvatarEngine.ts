@@ -11,7 +11,7 @@ interface ActiveReminder {
   remaining: number
 }
 
-const PRAISE: Record<ReminderId, string> = {
+export const PRAISE: Record<ReminderId, string> = {
   water: 'Hydration logged. Your kidneys say thanks.',
   movement: 'Good. Now walk it off for a minute or two.',
   walk: 'Enjoy the walk. I will guard the desk while you are gone.',
@@ -20,14 +20,14 @@ const PRAISE: Record<ReminderId, string> = {
   posture: 'Sit tall, shoulders back. You already look better.'
 }
 
-const SNOOZE_LINES = [
+export const SNOOZE_LINES = [
   'No problem. I will nudge you again shortly.',
   'Fair enough. Back to it, I will wait.',
   'Got it. I will be here when you are ready.'
 ]
 
 /** Reminders where the duration is the actual exercise, so we run a timer. */
-function isTimedExercise(fire: ReminderFire): boolean {
+export function isTimedExercise(fire: ReminderFire): boolean {
   if (fire.durationSeconds > 90) return false
   return fire.reminderId === 'eyes' || fire.reminderId === 'stretch' || fire.reminderId === 'movement' || fire.reminderId === 'posture'
 }

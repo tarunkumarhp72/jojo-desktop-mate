@@ -27,7 +27,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           avatar: resolve('src/renderer/avatar.html'),
-          settings: resolve('src/renderer/settings.html')
+          settings: resolve('src/renderer/settings.html'),
+          topbar: resolve('src/renderer/topbar.html')
         }
       }
     }
