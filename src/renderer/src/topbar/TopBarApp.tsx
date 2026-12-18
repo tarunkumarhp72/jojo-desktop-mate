@@ -10,8 +10,12 @@ interface Box {
   radius: number
 }
 
-/** The window is the open size; the bar morphs inside it. */
-const WINDOW = { width: 420, height: 120 }
+/** The window is the open size plus room for the shadow; the bar morphs inside it. */
+const SIDE = 20
+const BELOW = 30
+const WINDOW = { width: 420 + SIDE * 2, height: 120 + BELOW }
+/** Clicks land on the bar and the soft edge of its shadow. */
+const EDGE = 12
 
 const BOX: Record<BarPhase, Box> = {
   closed: { width: 112, height: 30, radius: 15 },
@@ -38,7 +42,7 @@ function Face({ src, size, progress }: { src: string; size: number; progress: nu
   const length = 2 * Math.PI * r
   return (
     <span className="relative shrink-0" style={{ width: size, height: size }}>
-      <img src={src} alt="" className="h-full w-full rounded-full bg-white/10 object-cover" draggable={false} />
+      <img src={src} alt="" className="tb-face h-full w-full rounded-full object-cover" draggable={false} />
       {progress !== null && (
         <svg className="absolute -inset-[5px] -rotate-90" viewBox={`0 0 ${size + 10} ${size + 10}`} aria-hidden>
           <circle cx={size / 2 + 5} cy={size / 2 + 5} r={r} fill="none" stroke="rgb(255 255 255 / 0.15)" strokeWidth="3" />
@@ -81,15 +85,19 @@ export function TopBarApp() {
   const position = settings?.topBarPosition ?? 'center'
   const box = BOX[phase]
 
+  /** The bar's rectangle in the window, with room for its shadow. */
+  const region = (width: number, height: number): { x: number; y: number; width: number; height: number } => {
+    const x = position === 'left' ? SIDE : position === 'right' ? WINDOW.width - SIDE - width : (WINDOW.width - width) / 2
+    return { x: x - EDGE, y: 0, width: width + EDGE * 2, height: height + EDGE * 2 }
+  }
+
   // Only the bar takes clicks. While it morphs, cover the bigger of the old and new size.
   const shown = useRef<Box>(BOX.closed)
   useEffect(() => {
     const before = shown.current
     shown.current = box
-    const left = (width: number): number =>
-      position === 'left' ? 0 : position === 'right' ? WINDOW.width - width : (WINDOW.width - width) / 2
     const width = Math.max(before.width, box.width)
-    bridge.topBar.setShape({ x: left(width), y: 0, width, height: Math.max(before.height, box.height) })
+    bridge.topBar.setShape(region(width, Math.max(before.height, box.height)))
   }, [box, position])
 
   const settle = (): void => {
@@ -97,8 +105,7 @@ export function TopBarApp() {
       bridge.topBar.closed()
       return
     }
-    const left = position === 'left' ? 0 : position === 'right' ? WINDOW.width - box.width : (WINDOW.width - box.width) / 2
-    bridge.topBar.setShape({ x: left, y: 0, width: box.width, height: box.height })
+    bridge.topBar.setShape(region(box.width, box.height))
   }
 
   if (!settings) return null
@@ -107,7 +114,7 @@ export function TopBarApp() {
   const closed = phase === 'closed'
 
   return (
-    <div className="flex h-full w-full items-start" style={{ justifyContent: ANCHOR[position] }}>
+    <div className="flex h-full w-full items-start" style={{ justifyContent: ANCHOR[position], paddingInline: SIDE }}>
       <motion.div
         role={phase === 'open' || phase === 'counting' ? 'alertdialog' : undefined}
         aria-label="jojo reminder"
@@ -126,7 +133,7 @@ export function TopBarApp() {
         }}
         onAnimationComplete={settle}
         style={{ transformOrigin: 'top center' }}
-        className="relative overflow-hidden bg-[#0b0b0c] text-white ring-1 ring-white/10"
+        className="tb-glass relative overflow-hidden text-white"
       >
         <AnimatePresence initial={false}>
           {phase === 'small' && (
@@ -152,7 +159,7 @@ export function TopBarApp() {
                     <button
                       type="button"
                       onClick={bar.skip}
-                      className="rounded-lg bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85 transition hover:bg-white/20"
+                      className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium text-white/90 transition"
                     >
                       Skip
                     </button>
@@ -161,7 +168,7 @@ export function TopBarApp() {
                       <button
                         type="button"
                         onClick={bar.primary}
-                        className="rounded-lg bg-white px-3 py-1 text-[12px] font-semibold text-[#0b0b0c] transition hover:bg-white/85"
+                        className="tb-primary rounded-full px-3.5 py-1 text-[12px] font-semibold text-[#0b0b0c] transition"
                       >
                         {bar.timed ? `Start ${fire.durationSeconds}s` : 'Done!'}
                       </button>
@@ -169,7 +176,7 @@ export function TopBarApp() {
                         <button
                           type="button"
                           onClick={bar.later}
-                          className="rounded-lg bg-white/10 px-3 py-1 text-[12px] font-medium text-white/85 transition hover:bg-white/20"
+                          className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium text-white/90 transition"
                         >
                           Later
                         </button>

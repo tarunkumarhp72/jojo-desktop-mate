@@ -5,7 +5,10 @@ import { getSettings } from './db'
 
 /** The window keeps the size of the open bar while it is up, so nothing moves mid-animation.
     Its shape follows the bar, so clicks beside the bar go to the app underneath. */
-const OPEN = { width: 420, height: 120 }
+/** Room around the open bar for its shadow. */
+const SIDE = 20
+const BELOW = 30
+const OPEN = { width: 420 + SIDE * 2, height: 120 + BELOW }
 const EDGE = 12
 const TOP = 8
 
@@ -18,9 +21,9 @@ function bounds(position: TopBarPosition): Electron.Rectangle {
   const area = screen.getPrimaryDisplay().workArea
   const x =
     position === 'left'
-      ? area.x + EDGE
+      ? area.x + EDGE - SIDE
       : position === 'right'
-        ? area.x + area.width - size.width - EDGE
+        ? area.x + area.width - size.width - EDGE + SIDE
         : area.x + Math.round((area.width - size.width) / 2)
   return { x, y: area.y + TOP, width: size.width, height: size.height }
 }
