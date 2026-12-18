@@ -49,19 +49,16 @@ function IconGrip() {
 export interface ToolbarProps {
   settings: AppSettings
   visible: boolean
-  onHoverChange: (hovered: boolean) => void
   onTogglePin: () => void
   onToggleClickThrough: () => void
 }
 
-export function Toolbar({ settings, visible, onHoverChange, onTogglePin, onToggleClickThrough }: ToolbarProps) {
+export function Toolbar({ settings, visible, onTogglePin, onToggleClickThrough }: ToolbarProps) {
   return (
     <>
       <div
         data-interactive="true"
         data-toolbar="true"
-        onPointerEnter={() => onHoverChange(true)}
-        onPointerLeave={() => onHoverChange(false)}
         className={`absolute bottom-1.5 left-1/2 z-30 -translate-x-1/2 transition-opacity duration-200 focus-within:pointer-events-auto focus-within:opacity-100 ${
           visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
@@ -70,7 +67,7 @@ export function Toolbar({ settings, visible, onHoverChange, onTogglePin, onToggl
         <div className="pm-glass flex items-center gap-0.5 rounded-full px-1 py-1">
           <button
             type="button"
-            title="jojo-desktop-mate settings"
+            title="jojo settings"
             aria-label="Open settings"
             onClick={() => bridge.app.openSettings()}
             className="pm-focus grid h-7 w-7 place-items-center rounded-full text-sand-300 transition hover:bg-white/10 hover:text-sand-100"
@@ -114,6 +111,7 @@ export function Toolbar({ settings, visible, onHoverChange, onTogglePin, onToggl
       <button
         type="button"
         data-interactive="true"
+        data-toolbar="true"
         title="Drag to resize"
         aria-label="Resize avatar"
         onPointerDown={(event) => {
@@ -127,10 +125,8 @@ export function Toolbar({ settings, visible, onHoverChange, onTogglePin, onToggl
           bridge.window.resizeEnd()
         }}
         onPointerCancel={() => bridge.window.resizeEnd()}
-        onPointerEnter={() => onHoverChange(true)}
-        onPointerLeave={() => onHoverChange(false)}
         className={`absolute bottom-1.5 left-1.5 z-30 grid h-6 w-6 cursor-nesw-resize place-items-center rounded-md text-sand-500/50 transition hover:bg-white/5 hover:text-sand-200 focus-visible:opacity-100 ${
-          visible ? 'opacity-100' : 'opacity-0'
+          visible ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
         <IconGrip />

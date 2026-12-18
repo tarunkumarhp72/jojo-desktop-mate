@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+
+/* Hero side by side: laptops and desktops, plus phones held sideways. */
+@custom-variant split {
+  @media (width >= 64rem), (orientation: landscape) and (width >= 40rem) {
+    @slot;
+  }
+}
+
+@custom-variant short {
+  @media (height < 31rem) {
+    @slot;
+  }
+}
+
+/* Colours are sampled from the avatar: teal from her shoes, yellow from her trousers. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-panel: var(--panel);
+  --color-mist: var(--mist);
+  --color-teal: var(--teal);
+  --color-line: var(--line);
+  --font-sans: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+  --font-mono: 'Martian Mono Variable', ui-monospace, monospace;
+}
+
+:root {
+  --background: #06363b;
+  --foreground: #ffffff;
+  --ink: #07292d;
+  --muted-foreground: #bfdcdc;
+  --primary: #f4d13d;
+  --panel: #04262a;
+  --mist: #e8f3f1;
+  --teal: #3fb9b1;
+  --line: rgb(255 255 255 / 0.14);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The light sits behind the avatar so her dark hair and skin stay readable. */
+.backdrop {
+  background:
+    radial-gradient(42rem 34rem at var(--glow-x, 45%) 78%, #3fb9b1 0%, rgb(63 185 177 / 0) 100%),
+    radial-gradient(60rem 40rem at 12% 8%, #0b5a6b 0%, rgb(11 90 107 / 0) 100%),
+    radial-gradient(60rem 44rem at 92% 30%, #0c6a5f 0%, rgb(12 106 95 / 0) 100%), var(--background);
+}
+
+@media (width >= 64rem), (orientation: landscape) and (width >= 40rem) {
+  .backdrop {
+    --glow-x: 68%;
+  }
+}
+
+/* The avatar camera leaves a fifth of its height empty above her head and 7% under her feet.
+   Letting the canvas run past the stage makes her as tall as the first screen allows. */
+.avatar-stage {
+  --avatar-x: 27%;
+  --avatar-reach: 4.75rem;
+  container-type: size;
+}
+
+@media (width >= 40rem) {
+  .avatar-stage {
+    --avatar-x: 36%;
+    --avatar-reach: clamp(4.5rem, 19cqh, 8rem);
+  }
+}
+
+@media (width >= 64rem), (orientation: landscape) and (width >= 40rem) {
+  .avatar-stage {
+    --avatar-x: 27%;
+  }
+}
+
+.avatar-canvas {
+  position: absolute;
+  bottom: -5%;
+  left: var(--avatar-x);
+  height: 113%;
+  width: 34rem;
+  margin-left: -17rem;
+}
+
+.backdrop-low {
+  background: radial-gradient(40rem 34rem at 74% 80%, #3fb9b1 0%, rgb(63 185 177 / 0) 100%), var(--background);
+}
+
+@media (width < 64rem) {
+  .backdrop-low {
+    background: radial-gradient(26rem 26rem at 50% 80%, #3fb9b1 0%, rgb(63 185 177 / 0) 100%), var(--background);
+  }
+}
+
+html {
+  scroll-padding-top: 4rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}

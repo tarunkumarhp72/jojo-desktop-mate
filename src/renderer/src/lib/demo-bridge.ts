@@ -6,12 +6,14 @@ import type {
   DailyPoint,
   DayStats,
   EngineStatus,
+  ManualShift,
   ModelInfo,
   PixelmateApi,
   Reminder,
   ReminderAction,
   ReminderFire,
   ReminderId,
+  ShiftStatus,
   Stats
 } from '@shared/types'
 
@@ -23,7 +25,7 @@ type Listener<T> = (payload: T) => void
  * Nothing here touches the real database.
  */
 export function createDemoBridge(): PixelmateApi {
-  const settings: AppSettings = { ...DEFAULT_SETTINGS, quietHours: { ...DEFAULT_SETTINGS.quietHours } }
+  const settings: AppSettings = { ...DEFAULT_SETTINGS }
   // `?avatar=woman` previews a specific gallery avatar in the browser.
   const avatarParam = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('avatar')
   if (avatarParam) settings.avatarChoice = avatarParam as AppSettings['avatarChoice']
@@ -36,6 +38,7 @@ export function createDemoBridge(): PixelmateApi {
   const statusListeners = new Set<Listener<EngineStatus>>()
   const statsListeners = new Set<Listener<Stats>>()
   const modelListeners = new Set<Listener<ModelInfo>>()
+  const shiftListeners = new Set<Listener<ShiftStatus>>()
   const playListeners = new Set<Listener<{ state: AvatarState; message?: string }>>()
   const motionListeners = new Set<Listener<AvatarMotion>>()
 
@@ -46,6 +49,33 @@ export function createDemoBridge(): PixelmateApi {
     const m = String(d.getMonth() + 1).padStart(2, '0')
     const day = String(d.getDate()).padStart(2, '0')
     return `${y}-${m}-${day}`
+  }
+
+  const DEMO_SHIFT_MS = (9 * 60 + 30) * 60_000
+  const demoManualShift = (): ManualShift => {
+    const startAt = Date.now() - 3600_000
+    return { startAt, endAt: startAt + DEMO_SHIFT_MS }
+  }
+
+  let demoShift: ShiftStatus = {
+    mode: settings.shiftMode,
+    connected: false,
+    employeeName: null,
+    employeeNumber: null,
+    departmentId: null,
+    designation: null,
+    departmentName: null,
+    profileImage: null,
+    email: null,
+    date: dayKey(new Date()),
+    punchInAt: null,
+    shiftEndAt: null,
+    manualShift: demoManualShift(),
+    todayPunches: [],
+    monthlyShifts: [],
+    phase: 'manual',
+    lastSyncedAt: null,
+    error: null
   }
 
   const buildStats = (): Stats => {
@@ -107,7 +137,8 @@ export function createDemoBridge(): PixelmateApi {
         animation: reminder.animation,
         durationSeconds: reminder.durationSeconds,
         intervalMinutes: reminder.intervalMinutes,
-        firedAt: Date.now()
+        firedAt: Date.now(),
+        canSnooze: true
       }
       fireListeners.forEach((listener) => listener(payload))
     }, 900)
@@ -176,7 +207,8 @@ export function createDemoBridge(): PixelmateApi {
           animation: reminder.animation,
           durationSeconds: reminder.durationSeconds,
           intervalMinutes: reminder.intervalMinutes,
-          firedAt: Date.now()
+          firedAt: Date.now(),
+          canSnooze: true
         }
         fireListeners.forEach((listener) => listener(payload))
       },
@@ -206,6 +238,124 @@ export function createDemoBridge(): PixelmateApi {
         return () => statsListeners.delete(callback)
       }
     },
+    shift: {
+      status: async () => ({ ...demoShift, mode: settings.shiftMode }),
+      login: async (email) => {
+        const now = Date.now()
+        const start = now - 2 * 3600_000
+        const today = dayKey(new Date())
+        const yday = new Date(now - 86_400_000)
+        const d2 = new Date(now - 2 * 86_400_000)
+        const demoAvatar =
+          "data:image/svg+xml;utf8," +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0ea5e9"/><circle cx="32" cy="24" r="11" fill="#f8fafc"/><path d="M14 54c3-10 12-15 18-15s15 5 18 15" fill="#f8fafc"/></svg>'
+          )
+        const todayPunches = [
+          { direction: 'in', authTime: '09:38:36' },
+          { direction: 'out', authTime: '11:02:14' },
+          { direction: 'in', authTime: '11:18:05' }
+        ]
+        demoShift = {
+          mode: 'biometric',
+          connected: true,
+          employeeName: 'Demo User',
+          employeeNumber: 'DEMO001',
+          departmentId: '1',
+          designation: 'Software Engineer',
+          departmentName: 'Product',
+          profileImage: demoAvatar,
+          email,
+          date: today,
+          punchInAt: start,
+          shiftEndAt: start + DEMO_SHIFT_MS,
+          manualShift: demoShift.manualShift,
+          todayPunches,
+          monthlyShifts: [
+            {
+              date: today,
+              inTime: '09:38:36',
+              outTime: null,
+              shiftEndTime: '19:08:36',
+              duration: 2.1,
+              punches: todayPunches
+            },
+            {
+              date: dayKey(yday),
+              inTime: '10:15:10',
+              outTime: '19:52:40',
+              shiftEndTime: '19:45:10',
+              duration: 9.37,
+              punches: [
+                { direction: 'in', authTime: '10:15:10' },
+                { direction: 'out', authTime: '19:52:40' }
+              ]
+            },
+            {
+              date: dayKey(d2),
+              inTime: '09:50:00',
+              outTime: '19:30:12',
+              shiftEndTime: '19:20:00',
+              duration: 9.40,
+              punches: [
+                { direction: 'in', authTime: '09:50:00' },
+                { direction: 'out', authTime: '19:30:12' }
+              ]
+            }
+          ],
+          phase: 'active',
+          lastSyncedAt: now,
+          error: null
+        }
+        settings.shiftMode = 'biometric'
+        settings.biometricEmail = email
+        settings.biometricPromptDismissed = true
+        settingsListeners.forEach((l) => l({ ...settings }))
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      setManual: async ({ start, end }) => {
+        const at = (value: string): number => {
+          const [h, m] = value.split(':').map(Number)
+          return new Date().setHours(h, m, 0, 0)
+        }
+        const current = demoShift.manualShift ?? demoManualShift()
+        const startAt = start ? at(start) : current.startAt
+        demoShift = {
+          ...demoShift,
+          manualShift: { startAt, endAt: end ? at(end) : start ? startAt + DEMO_SHIFT_MS : current.endAt }
+        }
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      logout: async () => {
+        settings.shiftMode = 'manual'
+        demoShift = {
+          ...demoShift,
+          mode: 'manual',
+          connected: false,
+          designation: null,
+          departmentName: null,
+          profileImage: null,
+          punchInAt: null,
+          shiftEndAt: null,
+          todayPunches: [],
+          monthlyShifts: [],
+          phase: 'manual'
+        }
+        settingsListeners.forEach((l) => l({ ...settings }))
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      refresh: async () => {
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      onChange: (callback) => {
+        shiftListeners.add(callback)
+        return () => shiftListeners.delete(callback)
+      }
+    },
     window: {
       setIgnoreMouse: () => undefined,
       setAlwaysOnTop: () => undefined,
@@ -229,7 +379,7 @@ export function createDemoBridge(): PixelmateApi {
       }
     },
     data: {
-      location: async () => '%APPDATA%/jojo-desktop-mate/pixelmate.db (demo)',
+      location: async () => '%APPDATA%/jojo/pixelmate.db (demo)',
       clearHistory: async () => {
         events.length = 0
         emitStats()
