@@ -1,0 +1,177 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { bridge } from '../lib/bridge'
+import { Button, Icon } from './ui'
+import type { DeskData } from './useDeskData'
+import { useUpdate } from './useUpdate'
+
+interface Notice {
+  id: string
+  title: string
+  detail: string
+  action?: { label: string; run: () => void }
+}
+
+const SEEN_KEY = 'jojo.seenNotices'
+
+function readSeen(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[])
+  } catch {
+    return new Set()
+  }
+}
+
+function clock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Things that need the user: a new version, a 3T problem, paused reminders. Worked out live, never stored. */
+function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
+  const update = useUpdate()
+  const shift = data.shift
+  const pausedUntil = data.status?.pausedUntil ?? null
+
+  return useMemo(() => {
+    const list: Notice[] = []
+    if (update.status === 'available') {
+      list.push({
+        id: `update:available:${update.version}`,
+        title: `Version ${update.version} is available`,
+        detail: 'Download it now; it installs when you restart jojo.',
+        action: { label: 'Download update', run: () => bridge.updates.download() }
+      })
+    } else if (update.status === 'downloading') {
+      list.push({
+        id: `update:downloading:${update.version}`,
+        title: `Downloading version ${update.version}`,
+        detail: `${update.percent ?? 0}% done. You can keep working.`
+      })
+    } else if (update.status === 'ready') {
+      list.push({
+        id: `update:ready:${update.version}`,
+        title: `Version ${update.version} is ready to install`,
+        detail: 'Restart jojo to finish. Your reminders and history stay as they are.',
+        action: { label: 'Restart and update', run: () => bridge.updates.install() }
+      })
+    } else if (update.status === 'error' && update.version) {
+      list.push({
+        id: `update:error:${update.version}`,
+        title: `Couldn't download version ${update.version}`,
+        detail: update.error ?? 'Check your internet connection and try again.',
+        action: { label: 'Try again', run: () => bridge.updates.download() }
+      })
+    }
+
+    if (shift?.mode === 'biometric' && shift.phase === 'unconfigured') {
+      list.push({
+        id: 'shift:signin',
+        title: 'Sign in to 3T',
+        detail: 'Reminders wait for your first punch-in, which needs your 3T account.',
+        action: { label: 'Open General', run: openGeneral }
+      })
+    } else if (shift?.mode === 'biometric' && shift.error) {
+      list.push({
+        id: `shift:error:${shift.error}`,
+        title: "Couldn't sync with 3T",
+        detail: shift.error,
+        action: { label: 'Sync now', run: () => void bridge.shift.refresh() }
+      })
+    }
+
+    if (pausedUntil && pausedUntil > Date.now()) {
+      list.push({
+        id: `paused:${pausedUntil}`,
+        title: 'Reminders are paused',
+        detail: `They start again at ${clock(pausedUntil)}.`,
+        action: { label: 'Resume now', run: () => void bridge.reminders.pause(null) }
+      })
+    }
+    return list
+  }, [update, shift, pausedUntil, openGeneral])
+}
+
+export function NotificationBell({ data, openGeneral }: { data: DeskData; openGeneral: () => void }) {
+  const notices = useNotices(data, openGeneral)
+  const [open, setOpen] = useState(false)
+  const [seen, setSeen] = useState(readSeen)
+  const box = useRef<HTMLDivElement>(null)
+  const unseen = notices.some((notice) => !seen.has(notice.id))
+
+  // Opening the list counts as seeing everything in it.
+  useEffect(() => {
+    if (!open) return
+    const next = new Set(notices.map((notice) => notice.id))
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...next]))
+    setSeen(next)
+  }, [open, notices])
+
+  useEffect(() => {
+    if (!open) return
+    const close = (event: PointerEvent | KeyboardEvent): void => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !box.current?.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', close)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', close)
+    }
+  }, [open])
+
+  return (
+    <div ref={box} className="pm-window-no-drag relative">
+      <button
+        type="button"
+        aria-label={unseen ? 'Notifications, new' : 'Notifications'}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={`pm-focus relative grid h-7 w-7 place-items-center rounded-md text-sand-300 transition hover:bg-white/[0.06] hover:text-sand-100 ${
+          open ? 'bg-white/[0.06] text-sand-100' : ''
+        }`}
+      >
+        <Icon name="bell" className="h-[16px] w-[16px]" />
+        {unseen && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-carbon-950" />}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Notifications"
+          className="absolute right-0 top-9 z-50 w-[340px] overflow-hidden rounded-xl bg-carbon-900 shadow-xl ring-1 ring-white/10"
+        >
+          <p className="border-b border-white/[0.07] px-4 py-2.5 text-[length:var(--fs-body)] font-semibold text-sand-100">
+            Notifications
+          </p>
+          {notices.length === 0 ? (
+            <p className="px-4 py-6 text-center text-[length:var(--fs-hint)] text-sand-500">You're all caught up.</p>
+          ) : (
+            <ul className="max-h-[360px] divide-y divide-white/[0.06] overflow-y-auto">
+              {notices.map((notice) => (
+                <li key={notice.id} className="px-4 py-3">
+                  <p className="text-[length:var(--fs-body)] font-medium text-sand-100">{notice.title}</p>
+                  <p className="mt-0.5 text-[length:var(--fs-hint)] leading-snug text-sand-500">{notice.detail}</p>
+                  {notice.action && (
+                    <div className="mt-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          notice.action?.run()
+                          setOpen(false)
+                        }}
+                      >
+                        {notice.action.label}
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
