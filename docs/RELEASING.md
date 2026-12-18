@@ -1,6 +1,8 @@
 # Releasing jojo
 
-Installed copies of jojo (1.2.3 and later) look for updates on GitHub Releases when they start, when the PC is unlocked or woken (at most every 30 minutes), and once a day otherwise. A new version downloads in the background; the bell and a Windows pop-up say it is ready, with the release notes. It installs on its own when the PC is locked or idle for ten minutes, or at once with **Restart now**. After it installs, the bell says so. These notices leave the bell after a day.
+Installed copies of jojo (1.2.3 and later) look for updates on GitHub Releases when the user signs in, unlocks or wakes the PC (at most every 30 minutes), and once a day otherwise. They pick the highest version number among all releases, so the **Latest** tick does not matter to them; pre-releases (tags like `v1.3.0-beta`) and releases without `latest.yml` are skipped. A new version shows in the bell and as a Windows pop-up, with the release notes. Nothing downloads until the user picks **Download**. A downloaded update installs when jojo closes or the PC restarts, or at once with **Restart now**; if the PC shut down before it could install, the next start installs it. After it installs, the bell says so. These notices leave the bell after a day.
+
+Versions 1.2.0 to 1.2.2 only look at the release ticked **Latest**, so keep that tick on the newest release.
 
 Write the release description as a bullet list (`- Fixed …`): the first four points are shown as "What's new".
 
