@@ -175,6 +175,7 @@ export function useAvatarEngine(): AvatarEngine {
         message: fire.message,
         phase: 'prompt',
         total: Math.max(1, fire.durationSeconds),
+        canSnooze: fire.canSnooze,
         remaining: fire.durationSeconds
       })
 

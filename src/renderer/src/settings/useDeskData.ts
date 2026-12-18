@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AppSettings, EngineStatus, ModelInfo, NewReminderInput, Reminder, ReminderId, Stats } from '@shared/types'
+import type {
+  AppSettings,
+  EngineStatus,
+  ModelInfo,
+  NewReminderInput,
+  Reminder,
+  ReminderId,
+  ShiftStatus,
+  Stats
+} from '@shared/types'
 import { bridge } from '../lib/bridge'
 
 export interface DeskData {
@@ -7,6 +16,7 @@ export interface DeskData {
   reminders: Reminder[]
   stats: Stats | null
   status: EngineStatus | null
+  shift: ShiftStatus | null
   model: ModelInfo | null
   dbPath: string
   version: string
@@ -16,6 +26,10 @@ export interface DeskData {
   deleteReminder: (id: ReminderId) => Promise<void>
   resetReminders: () => Promise<void>
   pause: (minutes: number | null) => Promise<void>
+  loginShift: (email: string, password: string) => Promise<ShiftStatus>
+  logoutShift: () => Promise<void>
+  refreshShift: () => Promise<void>
+  setManualShift: (patch: { start?: string; end?: string }) => Promise<void>
   previewReminder: (id: ReminderId) => void
   play: (state: Parameters<typeof bridge.avatar.play>[0], message?: string) => void
   refreshModel: () => Promise<void>
@@ -30,6 +44,7 @@ export function useDeskData(): DeskData {
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [stats, setStats] = useState<Stats | null>(null)
   const [status, setStatus] = useState<EngineStatus | null>(null)
+  const [shift, setShift] = useState<ShiftStatus | null>(null)
   const [model, setModel] = useState<ModelInfo | null>(null)
   const [dbPath, setDbPath] = useState('')
   const [version, setVersion] = useState('1.0.0')
@@ -40,11 +55,12 @@ export function useDeskData(): DeskData {
     let alive = true
 
     void (async () => {
-      const [nextSettings, nextReminders, nextStats, nextStatus, nextModel, path, ver] = await Promise.all([
+      const [nextSettings, nextReminders, nextStats, nextStatus, nextShift, nextModel, path, ver] = await Promise.all([
         bridge.settings.get(),
         bridge.reminders.list(),
         bridge.stats.get(),
         bridge.reminders.status(),
+        bridge.shift.status(),
         bridge.model.info(),
         bridge.data.location(),
         bridge.app.version()
@@ -54,6 +70,7 @@ export function useDeskData(): DeskData {
       setReminders(nextReminders)
       setStats(nextStats)
       setStatus(nextStatus)
+      setShift(nextShift)
       setModel(nextModel)
       setDbPath(path)
       setVersion(ver)
@@ -65,6 +82,7 @@ export function useDeskData(): DeskData {
     })
     const offStats = bridge.stats.onChange(setStats)
     const offStatus = bridge.reminders.onStatus(setStatus)
+    const offShift = bridge.shift.onChange(setShift)
     const offModel = bridge.model.onChange(setModel)
 
     return () => {
@@ -72,6 +90,7 @@ export function useDeskData(): DeskData {
       offSettings()
       offStats()
       offStatus()
+      offShift()
       offModel()
       for (const timer of pending.current.values()) window.clearTimeout(timer)
     }
@@ -114,6 +133,24 @@ export function useDeskData(): DeskData {
     setStatus(await bridge.reminders.pause(minutes))
   }, [])
 
+  const loginShift = useCallback(async (email: string, password: string) => {
+    const next = await bridge.shift.login(email, password)
+    setShift(next)
+    return next
+  }, [])
+
+  const logoutShift = useCallback(async () => {
+    setShift(await bridge.shift.logout())
+  }, [])
+
+  const refreshShift = useCallback(async () => {
+    setShift(await bridge.shift.refresh())
+  }, [])
+
+  const setManualShift = useCallback(async (patch: { start?: string; end?: string }) => {
+    setShift(await bridge.shift.setManual(patch))
+  }, [])
+
   const previewReminder = useCallback((id: ReminderId) => {
     void bridge.reminders.fireNow(id)
   }, [])
@@ -148,6 +185,7 @@ export function useDeskData(): DeskData {
     reminders,
     stats,
     status,
+    shift,
     model,
     dbPath,
     version,
@@ -157,6 +195,10 @@ export function useDeskData(): DeskData {
     deleteReminder,
     resetReminders,
     pause,
+    loginShift,
+    logoutShift,
+    refreshShift,
+    setManualShift,
     previewReminder,
     play,
     refreshModel,
