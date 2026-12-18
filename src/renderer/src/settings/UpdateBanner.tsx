@@ -21,12 +21,16 @@ export function UpdateBanner() {
         <p className="text-[length:var(--fs-body)] font-medium text-sand-100">
           {update.status === 'ready'
             ? `Version ${update.version} is ready`
-            : `Downloading version ${update.version}…`}
+            : update.status === 'downloading'
+              ? `Downloading version ${update.version}…`
+              : `Version ${update.version} is available`}
         </p>
         <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
           {update.status === 'ready'
-            ? 'jojo installs it on its own when you lock the PC or step away. Your reminders and history stay as they are.'
-            : 'You can keep working. Once downloaded, it installs on its own when you step away.'}
+            ? 'It installs when you close jojo or restart the PC, or now with Restart now. Your reminders and history stay as they are.'
+            : update.status === 'downloading'
+              ? 'You can keep working.'
+              : 'Your reminders and history stay as they are.'}
         </p>
         {update.status === 'downloading' && (
           <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
@@ -37,6 +41,16 @@ export function UpdateBanner() {
           </div>
         )}
       </div>
+      {update.status === 'available' && (
+        <div className="flex gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setHidden(`${update.status}:${update.version}`)}>
+            Later
+          </Button>
+          <Button variant="solid" size="sm" onClick={() => bridge.updates.download()}>
+            Download update
+          </Button>
+        </div>
+      )}
       {update.status === 'ready' && (
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" onClick={() => setHidden(`${update.status}:${update.version}`)}>
