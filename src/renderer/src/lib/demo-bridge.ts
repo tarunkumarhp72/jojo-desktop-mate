@@ -347,6 +347,7 @@ export function createDemoBridge(): PixelmateApi {
         shiftListeners.forEach((l) => l(demoShift))
         return demoShift
       },
+      photoFailed: () => undefined,
       refresh: async () => {
         shiftListeners.forEach((l) => l(demoShift))
         return demoShift

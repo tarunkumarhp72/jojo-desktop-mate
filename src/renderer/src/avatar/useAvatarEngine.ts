@@ -11,6 +11,10 @@ interface ActiveReminder {
   remaining: number
 }
 
+/** How long a preview from Settings stays on screen: an animation, and one with a message. */
+const PREVIEW_MS = 4000
+const PREVIEW_MESSAGE_MS = 12_000
+
 export const PRAISE: Record<ReminderId, string> = {
   water: 'Hydration logged. Your kidneys say thanks.',
   movement: 'Good. Now walk it off for a minute or two.',
@@ -82,6 +86,17 @@ export function useAvatarEngine(): AvatarEngine {
     setActive(next)
   }, [])
 
+  /** The animation preview from Settings that is playing, if any. */
+  const previewRef = useRef<{ autoHide: boolean } | null>(null)
+
+  const endPreview = useCallback(() => {
+    const preview = previewRef.current
+    previewRef.current = null
+    if (!preview) return
+    setState('idle')
+    if (preview.autoHide) bridge.app.hideAvatar()
+  }, [])
+
   useEffect(() => {
     void bridge.settings.get().then(syncSettings)
     const off = bridge.settings.onChange(syncSettings)
@@ -137,17 +152,23 @@ export function useAvatarEngine(): AvatarEngine {
     clearTimers()
     hush()
     const current = activeRef.current
+    if (!current && previewRef.current) {
+      setBubble(null)
+      endPreview()
+      return
+    }
     updateActive(null)
     if (current) {
       void bridge.reminders.acknowledge({ reminderId: current.fire.reminderId, action: 'dismissed' })
     }
     void bridge.avatar.leave()
-  }, [clearTimers, updateActive])
+  }, [clearTimers, updateActive, endPreview])
 
   const primary = useCallback(() => {
     const current = activeRef.current
     if (!current) {
       setBubble(null)
+      endPreview()
       return
     }
     if (current.phase === 'prompt' && isTimedExercise(current.fire)) {
@@ -156,12 +177,13 @@ export function useAvatarEngine(): AvatarEngine {
       return
     }
     complete()
-  }, [clearTimers, updateActive, complete])
+  }, [clearTimers, updateActive, complete, endPreview])
 
   const handleFire = useCallback(
     (fire: ReminderFire) => {
       clearTimers()
       hush()
+      previewRef.current = null
       const next: ActiveReminder = { fire, phase: 'prompt', remaining: fire.durationSeconds }
       updateActive(next)
       setState(fire.animation)
@@ -214,15 +236,22 @@ export function useAvatarEngine(): AvatarEngine {
     })
 
     const offPlay = bridge.avatar.onPlay((payload) => {
+      // A reminder on screen is never cut short by a preview.
+      if (activeRef.current) return
       clearTimers()
+      previewRef.current = { autoHide: Boolean(payload.autoHide) }
       setState(payload.state)
       if (payload.message) {
         setBubble({ kind: 'note', tone: 'greeting', title: 'Preview', message: payload.message })
       }
-      later(() => {
-        setBubble(null)
-        setState('idle')
-      }, 9000)
+      // A plain animation plays for a few seconds; a message waits a little longer for "Got it".
+      later(
+        () => {
+          setBubble(null)
+          endPreview()
+        },
+        payload.message ? PREVIEW_MESSAGE_MS : PREVIEW_MS
+      )
     })
 
     return () => {
@@ -230,7 +259,7 @@ export function useAvatarEngine(): AvatarEngine {
       offMotion()
       offPlay()
     }
-  }, [handleFire, clearTimers, later])
+  }, [handleFire, clearTimers, later, endPreview])
 
   // Ticking countdown for timed exercises.
   useEffect(() => {

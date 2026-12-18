@@ -24,6 +24,7 @@ export const IPC = {
   shiftLogin: 'shift:login',
   shiftLogout: 'shift:logout',
   shiftRefresh: 'shift:refresh',
+  shiftPhotoFailed: 'shift:photo-failed',
   shiftManual: 'shift:manual',
   shiftChanged: 'shift:changed',
 

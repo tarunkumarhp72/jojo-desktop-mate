@@ -52,9 +52,23 @@ const SPOTS: { value: TopBarPosition; label: string; place: string }[] = [
   { value: 'right', label: 'Top right', place: 'justify-end' }
 ]
 
-/** A small screen showing what each style looks like. */
-function StyleTile({ style, active, onClick }: { style: (typeof STYLES)[number]; active: boolean; onClick: () => void }) {
-  const mark = active ? 'bg-mint-300' : 'bg-sand-500/60'
+/** The chosen avatar's face, the same picture the top bar uses. */
+function faceFor(settings: AppSettings): string {
+  return settings.modelSource === 'bundled' ? `./faces/${settings.avatarChoice}.webp` : './faces/custom.png'
+}
+
+/** A small screen showing what each style looks like, with the user's own avatar in it. */
+function StyleTile({
+  style,
+  face,
+  active,
+  onClick
+}: {
+  style: (typeof STYLES)[number]
+  face: string
+  active: boolean
+  onClick: () => void
+}) {
   return (
     <button
       type="button"
@@ -64,11 +78,28 @@ function StyleTile({ style, active, onClick }: { style: (typeof STYLES)[number];
         active ? 'bg-mint-400/12 ring-1 ring-inset ring-mint-400/40' : 'bg-white/[0.03] ring-1 ring-inset ring-white/[0.06] hover:bg-white/[0.06]'
       }`}
     >
-      <span className="relative block h-[64px] rounded-md bg-white/[0.04] ring-1 ring-inset ring-white/[0.08]">
+      <span
+        className="relative block h-[76px] overflow-hidden rounded-md bg-white/[0.04] ring-1 ring-inset ring-white/[0.08]"
+        aria-hidden
+      >
         {style.value === 'avatar' ? (
-          <span className={`absolute bottom-1.5 right-3 h-6 w-2.5 rounded-t-full rounded-b-[2px] ${mark}`} />
+          <>
+            <span className="absolute bottom-[38px] right-[34px] rounded-md rounded-br-none bg-carbon-900 px-1.5 py-1 shadow-sm ring-1 ring-white/10">
+              <span className="block h-1 w-8 rounded-full bg-sand-500/70" />
+              <span className="mt-1 block h-1 w-5 rounded-full bg-sand-500/40" />
+            </span>
+            <img
+              src={face}
+              alt=""
+              draggable={false}
+              className="absolute bottom-2 right-2.5 h-8 w-8 rounded-full object-cover ring-2 ring-carbon-900"
+            />
+          </>
         ) : (
-          <span className={`absolute left-1/2 top-1.5 h-2.5 w-9 -translate-x-1/2 rounded-full ${mark}`} />
+          <span className="absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-[#111113] py-1 pl-1 pr-2.5 shadow-sm">
+            <img src={face} alt="" draggable={false} className="h-5 w-5 rounded-full object-cover" />
+            <span className="block h-1 w-8 rounded-full bg-white/50" />
+          </span>
         )}
       </span>
       <span>
@@ -120,6 +151,7 @@ function ReminderStyleCard({ data, settings }: { data: DeskData; settings: AppSe
               <StyleTile
                 key={item.value}
                 style={item}
+                face={faceFor(settings)}
                 active={style === item.value}
                 onClick={() => void data.updateSettings({ reminderStyle: item.value })}
               />

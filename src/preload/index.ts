@@ -65,6 +65,7 @@ const api: PixelmateApi = {
     login: (email, password) => ipcRenderer.invoke(IPC.shiftLogin, { email, password }),
     logout: () => ipcRenderer.invoke(IPC.shiftLogout),
     refresh: () => ipcRenderer.invoke(IPC.shiftRefresh),
+    photoFailed: () => ipcRenderer.send(IPC.shiftPhotoFailed),
     setManual: (patch) => ipcRenderer.invoke(IPC.shiftManual, patch),
     onChange: subscribe<ShiftStatus>(IPC.shiftChanged)
   },
@@ -93,7 +94,7 @@ const api: PixelmateApi = {
   },
   avatar: {
     play: (state: AvatarState, message?: string) => ipcRenderer.send(IPC.avatarPlay, { state, message }),
-    onPlay: subscribe<{ state: AvatarState; message?: string }>(IPC.avatarPlay),
+    onPlay: subscribe<{ state: AvatarState; message?: string; autoHide?: boolean }>(IPC.avatarPlay),
     leave: () => ipcRenderer.send(IPC.windowLeave),
     onMotion: subscribe<import('@shared/types').AvatarMotion>(IPC.avatarMotion)
   },

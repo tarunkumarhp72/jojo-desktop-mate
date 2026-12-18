@@ -155,6 +155,7 @@ export function registerIpc(): void {
     return status
   })
   ipcMain.handle(IPC.shiftRefresh, () => shiftService.refreshFromUser())
+  ipcMain.on(IPC.shiftPhotoFailed, () => shiftService.refreshPhoto())
   ipcMain.handle(IPC.shiftManual, (_event, patch: { start?: string; end?: string }) => shiftService.setManualShift(patch))
 
   /* --------------------------------------------------------------- window */
@@ -196,8 +197,10 @@ export function registerIpc(): void {
 
   /* -------------------------------------------------------------- avatar */
   ipcMain.on(IPC.avatarPlay, (_event, payload: { state: AvatarState; message?: string }) => {
+    // A preview from Settings puts the avatar away again if it was not on screen before.
+    const autoHide = !getAvatarWindow()?.isVisible()
     showAvatar()
-    avatarSend(IPC.avatarPlay, payload)
+    avatarSend(IPC.avatarPlay, { ...payload, autoHide })
   })
 
   /* -------------------------------------------------------------- updates */

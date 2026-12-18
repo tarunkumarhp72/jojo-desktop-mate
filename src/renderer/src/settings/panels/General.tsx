@@ -133,6 +133,36 @@ export function General({
         description="Theme, startup, working hours, sound and stored data. The app keeps running in the system tray."
       />
 
+      <Card className="mb-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">jojo</h2>
+            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
+              Version {data.version}
+              {updateLine(update) ? ` · ${updateLine(update)}` : ''}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {update.status !== 'unsupported' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={update.status === 'checking' || update.status === 'downloading'}
+                onClick={() => void bridge.updates.check()}
+              >
+                {update.status === 'checking' ? 'Checking…' : 'Check for updates'}
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={() => bridge.app.reload()}>
+              Reload windows
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => bridge.app.quit()}>
+              Quit jojo
+            </Button>
+          </div>
+        </div>
+      </Card>
+
       <Card className="mb-4">
         <Row title="Theme" hint="Follow your Windows appearance or choose White or Dark.">
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
@@ -484,36 +514,6 @@ export function General({
               Clear reminder history
             </Button>
           )}
-        </div>
-      </Card>
-
-      <Card className="mt-4 p-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">jojo</h2>
-            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
-              Version {data.version}
-              {updateLine(update) ? ` · ${updateLine(update)}` : ''}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {update.status !== 'unsupported' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={update.status === 'checking' || update.status === 'downloading'}
-                onClick={() => void bridge.updates.check()}
-              >
-                {update.status === 'checking' ? 'Checking…' : 'Check for updates'}
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" onClick={() => bridge.app.reload()}>
-              Reload windows
-            </Button>
-            <Button variant="danger" size="sm" onClick={() => bridge.app.quit()}>
-              Quit jojo
-            </Button>
-          </div>
         </div>
       </Card>
     </>
