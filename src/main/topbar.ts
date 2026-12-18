@@ -50,7 +50,7 @@ function ensureWindow(): { win: BrowserWindow; ready: Promise<void> } {
     type: process.platform === 'win32' ? 'toolbar' : undefined,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,

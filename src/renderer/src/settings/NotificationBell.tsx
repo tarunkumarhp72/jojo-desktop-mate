@@ -8,6 +8,10 @@ interface Notice {
   id: string
   title: string
   detail: string
+  /** "What's new" lines from the release. */
+  points?: string[]
+  /** When it happened, shown next to the title. */
+  at?: number
   action?: { label: string; run: () => void }
 }
 
@@ -25,7 +29,10 @@ function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-/** Things that need the user: a new version, a 3T problem, paused reminders. Worked out live, never stored. */
+/**
+ * Things that need the user: a new version, a 3T problem, paused reminders.
+ * Update notices are kept by the main process for a day; the rest are worked out live.
+ */
 function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
   const update = useUpdate()
   const shift = data.shift
@@ -33,25 +40,20 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
 
   return useMemo(() => {
     const list: Notice[] = []
-    if (update.status === 'available') {
-      list.push({
-        id: `update:available:${update.version}`,
-        title: `Version ${update.version} is available`,
-        detail: 'Download it now; it installs when you restart jojo.',
-        action: { label: 'Download update', run: () => bridge.updates.download() }
-      })
-    } else if (update.status === 'downloading') {
+    if (update.status === 'available' || update.status === 'downloading') {
       list.push({
         id: `update:downloading:${update.version}`,
         title: `Downloading version ${update.version}`,
         detail: `${update.percent ?? 0}% done. You can keep working.`
       })
-    } else if (update.status === 'ready') {
+    } else if (update.status === 'ready' && update.ready) {
       list.push({
-        id: `update:ready:${update.version}`,
-        title: `Version ${update.version} is ready to install`,
-        detail: 'Restart jojo to finish. Your reminders and history stay as they are.',
-        action: { label: 'Restart and update', run: () => bridge.updates.install() }
+        id: `update:ready:${update.ready.version}`,
+        title: `Version ${update.ready.version} is ready`,
+        detail: 'It installs on its own when you lock the PC or step away.',
+        points: update.ready.notes,
+        at: update.ready.at,
+        action: { label: 'Restart now', run: () => bridge.updates.install() }
       })
     } else if (update.status === 'error' && update.version) {
       list.push({
@@ -59,6 +61,16 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
         title: `Couldn't download version ${update.version}`,
         detail: update.error ?? 'Check your internet connection and try again.',
         action: { label: 'Try again', run: () => bridge.updates.download() }
+      })
+    }
+
+    if (update.updated) {
+      list.push({
+        id: `update:updated:${update.updated.version}`,
+        title: `jojo is updated to ${update.updated.version}`,
+        detail: update.updated.notes.length > 0 ? "What's new:" : 'Your reminders and history are as they were.',
+        points: update.updated.notes,
+        at: update.updated.at
       })
     }
 
@@ -150,8 +162,20 @@ export function NotificationBell({ data, openGeneral }: { data: DeskData; openGe
             <ul className="max-h-[360px] divide-y divide-white/[0.06] overflow-y-auto">
               {notices.map((notice) => (
                 <li key={notice.id} className="px-4 py-3">
-                  <p className="text-[length:var(--fs-body)] font-medium text-sand-100">{notice.title}</p>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-[length:var(--fs-body)] font-medium text-sand-100">{notice.title}</p>
+                    {notice.at && (
+                      <span className="shrink-0 text-[length:var(--fs-micro)] text-sand-500">{clock(notice.at)}</span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-[length:var(--fs-hint)] leading-snug text-sand-500">{notice.detail}</p>
+                  {notice.points && notice.points.length > 0 && (
+                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[length:var(--fs-hint)] leading-snug text-sand-300">
+                      {notice.points.map((point) => (
+                        <li key={point}>{point}</li>
+                      ))}
+                    </ul>
+                  )}
                   {notice.action && (
                     <div className="mt-2">
                       <Button

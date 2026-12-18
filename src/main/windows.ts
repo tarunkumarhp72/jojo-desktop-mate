@@ -1,4 +1,4 @@
-import { BrowserWindow, app, nativeTheme, screen, shell } from 'electron'
+import { BrowserWindow, app, nativeTheme, screen } from 'electron'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { SIZE_PRESETS } from '@shared/defaults'
@@ -35,7 +35,7 @@ function baseWindowOptions(): Electron.BrowserWindowConstructorOptions {
     backgroundColor: '#00000000',
     webPreferences: {
       preload: preload(),
-      sandbox: false,
+      sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
@@ -148,12 +148,6 @@ export function createAvatarWindow(): BrowserWindow {
 
   avatarWindow.on('closed', () => {
     avatarWindow = null
-  })
-
-  // Links inside the bubble must never navigate the avatar window.
-  avatarWindow.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
-    return { action: 'deny' }
   })
 
   loadPage(avatarWindow, 'avatar')
