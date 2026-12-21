@@ -1,4 +1,4 @@
-import type { ManualShift } from '@shared/types'
+import { DAY_TYPE_MINUTES, type DayType, type ManualShift } from '@shared/types'
 import { readRuntime, writeRuntime } from './db'
 
 /** 9 hours 30 minutes, the same length a 3T shift gets from its punch-in. */
@@ -6,6 +6,7 @@ export const SHIFT_DURATION_MS = (9 * 60 + 30) * 60_000
 /** A login after midnight still belongs to the previous day, so it never starts a shift. */
 const DAY_START_HOUR = 5
 const RUNTIME_KEY = 'shift.manual'
+const DAY_TYPE_KEY = 'shift.dayType'
 
 interface StoredManualShift extends ManualShift {
   day: string
@@ -21,6 +22,25 @@ function workdayStart(now: number): Date {
 
 const dayKey = (now: number): string => workdayStart(now).toDateString()
 
+/** Today's day type; a new day starts as a full day again. */
+export function getDayType(now = Date.now()): DayType {
+  const stored = readRuntime<{ day: string; type: DayType } | null>(DAY_TYPE_KEY, null)
+  return stored && stored.day === dayKey(now) && stored.type in DAY_TYPE_MINUTES ? stored.type : 'full'
+}
+
+/** Shift length for today's day type, in ms. */
+export function shiftDurationMs(now = Date.now()): number {
+  return DAY_TYPE_MINUTES[getDayType(now)] * 60_000
+}
+
+/** Choose today's day type. A manual shift that has started gets its end moved to match. */
+export function setDayType(type: DayType, now = Date.now()): void {
+  if (!(type in DAY_TYPE_MINUTES)) throw new Error('Unknown day type')
+  writeRuntime(DAY_TYPE_KEY, { day: dayKey(now), type })
+  const current = getManualShift(now)
+  if (current) writeRuntime(RUNTIME_KEY, { day: dayKey(now), startAt: current.startAt, endAt: current.startAt + shiftDurationMs(now) })
+}
+
 /** Today's shift, or null until the first login of the day. */
 export function getManualShift(now = Date.now()): ManualShift | null {
   const stored = readRuntime<StoredManualShift | null>(RUNTIME_KEY, null)
@@ -34,7 +54,7 @@ export function getManualShift(now = Date.now()): ManualShift | null {
 /** Call while the user is at the PC. Returns true when this was the first login of the day. */
 export function startManualShiftIfNeeded(now = Date.now()): boolean {
   if (new Date(now).getHours() < DAY_START_HOUR || getManualShift(now)) return false
-  writeRuntime(RUNTIME_KEY, { day: dayKey(now), startAt: now, endAt: now + SHIFT_DURATION_MS })
+  writeRuntime(RUNTIME_KEY, { day: dayKey(now), startAt: now, endAt: now + shiftDurationMs(now) })
   return true
 }
 
@@ -54,7 +74,7 @@ export function editManualShift(patch: { start?: string; end?: string }, now = D
     patch.end !== undefined
       ? at(patch.end, startAt)
       : patch.start !== undefined || !current
-        ? startAt + SHIFT_DURATION_MS
+        ? startAt + shiftDurationMs(now)
         : current.endAt
   writeRuntime(RUNTIME_KEY, { day: dayKey(now), startAt, endAt })
 }

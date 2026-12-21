@@ -27,11 +27,11 @@ It stays hidden while you work, walks onto the screen when a break is due, and w
 
 ## Download
 
-Latest version: **v1.2.5** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v1.2.5))
+Latest version: **v2.0.0** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v2.0.0))
 
 | System | File | Size |
 | :--- | :--- | :--- |
-| Windows 10/11 (x64) | [jojo-1.2.5-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.2.5/jojo-1.2.5-setup.exe) | 127 MB |
+| Windows 10/11 (x64) | [jojo-2.0.0-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v2.0.0/jojo-2.0.0-setup.exe) | 127 MB |
 | Ubuntu 22.04/24.04 (64-bit) | [jojo-1.0.0-amd64.deb](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.1.1/jojo-1.0.0-amd64.deb) (from v1.1.1) | 115 MB |
 
 ### Install on Windows
@@ -67,7 +67,7 @@ sudo apt remove jojo
 | **Break reminders** | The avatar walks in with a reminder card. Choose **Done!** or **Remind me later**; timed breaks show a countdown. |
 | **Custom tasks** | Add your own reminders, or edit the title, message, interval, duration and animation of any built-in one. |
 | **Stays out of the way** | Transparent window you can drag, resize and snap to corners. Clicks beside the avatar go to the app behind it. |
-| **Working hours** | Reminders run for 9h 30m from your 3T punch-in, or from your first login of the day in Manual mode. You can change today's hours. Reminders missed while you are away are dropped, not queued. |
+| **Working hours** | Reminders run for 9h 30m from your 3T punch-in, or from your first login of the day in Manual mode. You can change today's hours, or mark today as a half day or short leave. Reminders missed while you are away are dropped, not queued. |
 | **3T attendance** (optional) | Today's punches, a shift countdown and monthly history. Syncs when you start the app or unlock the PC, at a limited rate. |
 | **Start at login** | Launches in the tray when you sign in. Turned on once when you link 3T; switch it off anytime in Settings. |
 

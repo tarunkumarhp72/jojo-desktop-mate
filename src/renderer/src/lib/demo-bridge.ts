@@ -71,6 +71,7 @@ export function createDemoBridge(): PixelmateApi {
     punchInAt: null,
     shiftEndAt: null,
     manualShift: demoManualShift(),
+    dayType: 'full',
     todayPunches: [],
     monthlyShifts: [],
     phase: 'manual',
@@ -270,6 +271,7 @@ export function createDemoBridge(): PixelmateApi {
           punchInAt: start,
           shiftEndAt: start + DEMO_SHIFT_MS,
           manualShift: demoShift.manualShift,
+          dayType: demoShift.dayType,
           todayPunches,
           monthlyShifts: [
             {
@@ -301,6 +303,28 @@ export function createDemoBridge(): PixelmateApi {
                 { direction: 'in', authTime: '09:50:00' },
                 { direction: 'out', authTime: '19:30:12' }
               ]
+            },
+            {
+              date: dayKey(new Date(d2.getTime() - 86_400_000 * 2)),
+              inTime: '10:28:00',
+              outTime: '18:03:00',
+              shiftEndTime: '19:58:00',
+              duration: 7.34,
+              punches: [
+                { direction: 'in', authTime: '10:28:00' },
+                { direction: 'out', authTime: '18:03:00' }
+              ]
+            },
+            {
+              date: dayKey(new Date(d2.getTime() - 86_400_000 * 3)),
+              inTime: '10:05:00',
+              outTime: '14:55:00',
+              shiftEndTime: '19:35:00',
+              duration: 4.5,
+              punches: [
+                { direction: 'in', authTime: '10:05:00' },
+                { direction: 'out', authTime: '14:55:00' }
+              ]
             }
           ],
           phase: 'active',
@@ -324,6 +348,18 @@ export function createDemoBridge(): PixelmateApi {
         demoShift = {
           ...demoShift,
           manualShift: { startAt, endAt: end ? at(end) : start ? startAt + DEMO_SHIFT_MS : current.endAt }
+        }
+        shiftListeners.forEach((l) => l(demoShift))
+        return demoShift
+      },
+      setDayType: async (dayType) => {
+        const minutes = { full: 570, half: 285, short: 450 }[dayType]
+        const manual = demoShift.manualShift
+        demoShift = {
+          ...demoShift,
+          dayType,
+          shiftEndAt: demoShift.punchInAt !== null ? demoShift.punchInAt + minutes * 60_000 : null,
+          manualShift: manual ? { startAt: manual.startAt, endAt: manual.startAt + minutes * 60_000 } : manual
         }
         shiftListeners.forEach((l) => l(demoShift))
         return demoShift

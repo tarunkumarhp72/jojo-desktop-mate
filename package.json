@@ -1,6 +1,6 @@
 {
   "name": "jojo",
-  "version": "1.2.5",
+  "version": "2.0.0",
   "description": "jojo - Your Personal 3D Health Companion",
   "main": "./out/main/index.js",
   "author": "jojo",
@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
+    "@radix-ui/react-select": "^2.5.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.3.0",
     "@tailwindcss/vite": "^4.3.5",

@@ -3,6 +3,7 @@ import type { AppSettings, ShiftScheduleMode, ThemeMode, UpdateState } from '@sh
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
+import { DayChip, DayTypeSelect, dayKind, withHolidays } from '../DayType'
 import { useUpdate } from '../useUpdate'
 
 function formatShiftClock(ms: number): string {
@@ -102,6 +103,7 @@ export function General({
 
   const shift = data.shift
   const shiftMode: ShiftScheduleMode = settings.shiftMode ?? 'manual'
+  const history = shift ? withHolidays(shift.monthlyShifts, shift.date) : []
 
   const handleLogin = async (event: FormEvent) => {
     event.preventDefault()
@@ -153,12 +155,6 @@ export function General({
                 {update.status === 'checking' ? 'Checking…' : 'Check for updates'}
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={() => bridge.app.reload()}>
-              Reload windows
-            </Button>
-            <Button variant="danger" size="sm" onClick={() => bridge.app.quit()}>
-              Quit jojo
-            </Button>
           </div>
         </div>
       </Card>
@@ -194,7 +190,7 @@ export function General({
       <Card className="mb-4">
         <Row
           title="Shift schedule"
-          hint="Auto-start reminders on today's first 3T biometric punch-in, or from your first login (Manual). Both run 9h 30m."
+          hint="Auto-start reminders on today's first 3T biometric punch-in, or from your first login (Manual). A full day runs 9h 30m."
         >
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
@@ -218,6 +214,15 @@ export function General({
               )
             })}
           </div>
+        </Row>
+
+        <div className="h-px bg-white/5" />
+
+        <Row
+          title="Today"
+          hint="Half day ends the shift after 4h 45m, short leave 2 hours early. Tomorrow starts as a full day again."
+        >
+          <DayTypeSelect data={data} />
         </Row>
 
         <div className="h-px bg-white/5" />
@@ -264,7 +269,7 @@ export function General({
                         </span>
                         <span className="text-sand-500">→</span>
                         <span className="text-sand-500">
-                          Shift end (+9h 30m):{' '}
+                          Shift end (+{{ full: '9h 30m', half: '4h 45m', short: '7h 30m' }[shift.dayType ?? 'full']}):{' '}
                           <strong className="font-semibold text-sand-100">
                             {formatShiftClock(shift.shiftEndAt)}
                           </strong>
@@ -325,12 +330,12 @@ export function General({
                   </div>
                 ) : null}
 
-                {shift.monthlyShifts.length > 0 ? (
+                {history.length > 0 ? (
                   <div className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
                     <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
                       <p className="text-[length:var(--fs-hint)] font-medium text-sand-200">All shifts this month</p>
                       <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
-                        {shift.monthlyShifts.length} {shift.monthlyShifts.length === 1 ? 'day' : 'days'}
+                        {history.length} {history.length === 1 ? 'day' : 'days'}
                       </span>
                     </div>
                     <div className="hidden grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] items-center gap-x-3 border-b border-white/[0.07] bg-white/[0.03] px-3.5 py-2 text-[length:var(--fs-micro)] font-semibold uppercase tracking-wider text-sand-500 sm:grid">
@@ -341,7 +346,7 @@ export function General({
                       <span className="text-right">Duration</span>
                     </div>
                     <div className="max-h-[240px] divide-y divide-white/[0.06] overflow-y-auto">
-                      {shift.monthlyShifts.map((row) => {
+                      {history.map((row) => {
                         const isToday = row.date === shift.date
                         return (
                           <div
@@ -357,7 +362,9 @@ export function General({
                                 >
                                   Today
                                 </span>
-                              ) : null}
+                              ) : (
+                                <DayChip kind={dayKind(row)} />
+                              )}
                             </div>
                             <span className="tabular-nums text-sand-300">
                               <span className="text-sand-500 sm:hidden">In: </span>
