@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc'
 import type {
   AppSettings,
   Corner,
+  DayType,
   ModelInfo,
   NewReminderInput,
   PixelmateApi,
@@ -156,6 +157,7 @@ export function registerIpc(): void {
   })
   ipcMain.handle(IPC.shiftRefresh, () => shiftService.refreshFromUser())
   ipcMain.on(IPC.shiftPhotoFailed, () => shiftService.refreshPhoto())
+  ipcMain.handle(IPC.shiftDayType, (_event, type: DayType) => shiftService.setDayType(type))
   ipcMain.handle(IPC.shiftManual, (_event, patch: { start?: string; end?: string }) => shiftService.setManualShift(patch))
 
   /* --------------------------------------------------------------- window */

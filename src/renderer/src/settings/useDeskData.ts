@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AppSettings,
+  DayType,
   EngineStatus,
   ModelInfo,
   NewReminderInput,
@@ -30,6 +31,7 @@ export interface DeskData {
   logoutShift: () => Promise<void>
   refreshShift: () => Promise<void>
   setManualShift: (patch: { start?: string; end?: string }) => Promise<void>
+  setDayType: (type: DayType) => Promise<void>
   previewReminder: (id: ReminderId) => void
   play: (state: Parameters<typeof bridge.avatar.play>[0], message?: string) => void
   refreshModel: () => Promise<void>
@@ -151,6 +153,10 @@ export function useDeskData(): DeskData {
     setShift(await bridge.shift.setManual(patch))
   }, [])
 
+  const setDayType = useCallback(async (type: DayType) => {
+    setShift(await bridge.shift.setDayType(type))
+  }, [])
+
   const previewReminder = useCallback((id: ReminderId) => {
     void bridge.reminders.fireNow(id)
   }, [])
@@ -199,6 +205,7 @@ export function useDeskData(): DeskData {
     logoutShift,
     refreshShift,
     setManualShift,
+    setDayType,
     previewReminder,
     play,
     refreshModel,

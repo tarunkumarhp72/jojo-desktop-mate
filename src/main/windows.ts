@@ -56,8 +56,11 @@ function fitAvatarSize(preset: SizePreset, area: Electron.Rectangle): { width: n
   }
 }
 
-function cornerPosition(corner: Corner, size: { width: number; height: number }): { x: number; y: number } {
-  const area = screen.getPrimaryDisplay().workArea
+function cornerPosition(
+  corner: Corner,
+  size: { width: number; height: number },
+  area: Electron.Rectangle = screen.getPrimaryDisplay().workArea
+): { x: number; y: number } {
   const right = area.x + area.width - size.width - MARGIN
   const bottom = area.y + area.height - size.height - MARGIN
   const left = area.x + MARGIN
@@ -268,7 +271,8 @@ function slideWindowX(
   fixedY: number,
   size: { width: number; height: number },
   durationMs: number,
-  run: number
+  run: number,
+  fade?: 'in' | 'out'
 ): Promise<void> {
   const fromX = win.getBounds().x
   const started = Date.now()
@@ -277,6 +281,8 @@ function slideWindowX(
     const finish = (): void => {
       stopMotionTimer()
       if (motionFinish === finish) motionFinish = null
+      // A fade-out that ran to the end is undone by the caller once the window is hidden.
+      if (fade && !win.isDestroyed() && (fade === 'in' || run !== motionRun)) win.setOpacity(1)
       resolve()
     }
     motionFinish = finish
@@ -286,6 +292,8 @@ function slideWindowX(
         return
       }
       const progress = Math.min(1, (Date.now() - started) / durationMs)
+      if (fade === 'in') win.setOpacity(Math.min(1, progress * 4))
+      if (fade === 'out') win.setOpacity(Math.max(0, 1 - progress * 1.5))
       win.setBounds({
         x: Math.round(fromX + (toX - fromX) * easeInOut(progress)),
         y: fixedY,
@@ -310,18 +318,40 @@ function edgeGeometry(win: BrowserWindow): {
   startLeftX: number
   startRightX: number
 } {
-  const area = reminderDisplay(win).workArea
+  const display = reminderDisplay(win)
+  const area = display.workArea
   const size = fitAvatarSize(getSettings().sizePreset, area)
   const margin = 12
   const bottomY = Math.round(area.y + area.height - size.height - margin)
+  const leftX = Math.round(area.x + margin)
+  const rightX = Math.round(area.x + area.width - size.width - margin)
+  const offLeftX = Math.round(area.x - size.width - 4)
+  const offRightX = Math.round(area.x + area.width + 4)
+  const others = screen.getAllDisplays().filter((other) => other.id !== display.id)
+  const rect = (x: number): Electron.Rectangle => ({ x, y: bottomY, ...size })
   return {
     size,
-    leftX: Math.round(area.x + margin),
-    rightX: Math.round(area.x + area.width - size.width - margin),
+    leftX,
+    rightX,
     bottomY,
-    startLeftX: Math.round(area.x - size.width - 4),
-    startRightX: Math.round(area.x + area.width + 4)
+    startLeftX: onAnotherScreen(rect(offLeftX), others) ? leftX : offLeftX,
+    startRightX: onAnotherScreen(rect(offRightX), others) ? rightX : offRightX
   }
+}
+
+/**
+ * With more than one monitor, "off screen" on one side can be the middle of the
+ * next monitor. Then the avatar fades in and out at the corner instead of walking
+ * in from the other screen.
+ */
+export function onAnotherScreen(rect: Electron.Rectangle, others: Pick<Electron.Display, 'bounds'>[]): boolean {
+  return others.some(
+    ({ bounds }) =>
+      rect.x < bounds.x + bounds.width &&
+      rect.x + rect.width > bounds.x &&
+      rect.y < bounds.y + bounds.height &&
+      rect.y + rect.height > bounds.y
+  )
 }
 
 export async function showReminderAtEdge(
@@ -331,17 +361,23 @@ export async function showReminderAtEdge(
   const run = ++motionRun
   cancelMotion()
   const geometry = edgeGeometry(win)
-  const leftToRight = Math.random() < 0.5
+  // Come in from the outer edge of the screen: the side with no monitor next to it.
+  const leftFree = geometry.startLeftX !== geometry.leftX
+  const rightFree = geometry.startRightX !== geometry.rightX
+  const leftToRight = leftFree === rightFree ? Math.random() < 0.5 : leftFree
   const direction: AvatarWalkDirection = leftToRight ? 'right' : 'left'
   const startX = leftToRight ? geometry.startLeftX : geometry.startRightX
   const endX = leftToRight ? geometry.rightX : geometry.leftX
 
+  const fadeIn = startX === geometry.leftX || startX === geometry.rightX
+
+  win.setOpacity(fadeIn ? 0 : 1)
   win.setBounds({ x: startX, y: geometry.bottomY, width: geometry.size.width, height: geometry.size.height })
   win.showInactive()
   applyAlwaysOnTop(win, getSettings().alwaysOnTop)
   setIgnoreMouse(true)
   sendMotion({ phase: 'enter', direction })
-  await slideWindowX(win, endX, geometry.bottomY, geometry.size, 4200, run)
+  await slideWindowX(win, endX, geometry.bottomY, geometry.size, fadeIn ? 3400 : 4200, run, fadeIn ? 'in' : undefined)
   if (run !== motionRun) return null
   sendMotion({ phase: 'stop', direction })
   return direction
@@ -354,14 +390,22 @@ export async function leaveAvatarAtEdge(sendMotion: (payload: AvatarMotionPayloa
   cancelMotion()
   const geometry = edgeGeometry(win)
   const bounds = win.getBounds()
-  const atLeft = bounds.x + bounds.width / 2 < (reminderDisplay(win).workArea.x + reminderDisplay(win).workArea.width / 2)
-  const direction: AvatarWalkDirection = atLeft ? 'left' : 'right'
-  const exitX = atLeft ? geometry.startLeftX : geometry.startRightX
+  const area = reminderDisplay(win).workArea
+  const nearLeft = bounds.x + bounds.width / 2 < area.x + area.width / 2
+  const leftFree = geometry.startLeftX !== geometry.leftX
+  const rightFree = geometry.startRightX !== geometry.rightX
+  // Leave by the nearest outer edge; walk back across the screen when the near side has a monitor.
+  const exitLeft = leftFree === rightFree ? nearLeft : leftFree
+  const direction: AvatarWalkDirection = exitLeft ? 'left' : 'right'
+  const exitX = exitLeft ? geometry.startLeftX : geometry.startRightX
+  const fadeOut = exitX === geometry.leftX || exitX === geometry.rightX
+  const longWalk = exitLeft !== nearLeft
 
   sendMotion({ phase: 'exit', direction })
-  await slideWindowX(win, exitX, bounds.y, geometry.size, 1800, run)
+  await slideWindowX(win, exitX, bounds.y, geometry.size, longWalk ? 3600 : 1800, run, fadeOut ? 'out' : undefined)
   if (run !== motionRun) return
   win.hide()
+  win.setOpacity(1)
   sendMotion({ phase: 'hidden' })
 }
 
@@ -401,8 +445,9 @@ export function moveToCorner(corner: Corner): void {
   const win = getAvatarWindow()
   updateSettings({ corner })
   if (!win) return
-  const size = fitAvatarSize(getSettings().sizePreset, reminderDisplay(win).workArea)
-  const position = cornerPosition(corner, size)
+  const area = reminderDisplay(win).workArea
+  const size = fitAvatarSize(getSettings().sizePreset, area)
+  const position = cornerPosition(corner, size, area)
   win.setBounds({ x: position.x, y: position.y, width: size.width, height: size.height }, true)
   updateSettings({ position })
 }

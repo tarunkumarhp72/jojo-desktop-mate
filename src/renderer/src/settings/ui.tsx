@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import * as SelectPrimitive from '@radix-ui/react-select'
 
 /* ------------------------------------------------------------------ layout */
 
@@ -281,6 +282,62 @@ export function TimeField({
       }}
       className="pm-focus rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[length:var(--fs-body)] font-medium text-sand-100 ring-1 ring-inset ring-white/10 transition focus:ring-mint-400/50"
     />
+  )
+}
+
+/** shadcn-style select on Radix: a compact trigger and a popover list with a tick on the chosen item. */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  label
+}: {
+  value: T
+  options: { value: T; label: string; hint?: string }[]
+  onChange: (value: T) => void
+  label: string
+}) {
+  const current = options.find((option) => option.value === value)
+  return (
+    <SelectPrimitive.Root value={value} onValueChange={(next) => onChange(next as T)}>
+      <SelectPrimitive.Trigger
+        aria-label={label}
+        className="pm-focus inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[length:var(--fs-hint)] font-medium text-sand-200 ring-1 ring-inset ring-white/10 transition hover:bg-white/5 hover:text-sand-100 data-[state=open]:bg-white/5"
+      >
+        <SelectPrimitive.Value>{current?.label}</SelectPrimitive.Value>
+        <SelectPrimitive.Icon>
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-sand-500" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="m6 8 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content
+          position="popper"
+          align="end"
+          sideOffset={6}
+          className="pm-card z-50 min-w-[200px] overflow-hidden p-1 shadow-xl shadow-black/20"
+        >
+          <SelectPrimitive.Viewport>
+            {options.map((option) => (
+              <SelectPrimitive.Item
+                key={option.value}
+                value={option.value}
+                className="relative flex cursor-pointer select-none items-center justify-between gap-4 rounded-md py-1.5 pl-2.5 pr-7 text-[length:var(--fs-hint)] text-sand-200 outline-none data-[highlighted]:bg-white/5 data-[highlighted]:text-sand-100"
+              >
+                <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
+                {option.hint ? <span className="tabular-nums text-sand-500">{option.hint}</span> : null}
+                <SelectPrimitive.ItemIndicator className="absolute right-2 inline-flex">
+                  <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="m5 10.5 3.2 3.2L15 7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </SelectPrimitive.ItemIndicator>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
   )
 }
 

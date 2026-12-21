@@ -4,6 +4,7 @@ import type { AppSettings, AvatarState, DailyPoint, ReminderId } from '@shared/t
 import { bridge } from '../../lib/bridge'
 import { Button, Card, Icon, type IconName } from '../ui'
 import type { DeskData } from '../useDeskData'
+import { DayChip, DayTypeSelect } from '../DayType'
 
 const ANIMATIONS: { state: AvatarState; label: string; icon: IconName }[] = [
   { state: 'idle', label: 'Idle', icon: 'person' },
@@ -177,6 +178,14 @@ function ShiftCountdownCard({
     </Button>
   )
 
+  const shiftLength = { full: '9h 30m', half: '4h 45m', short: '7h 30m' }[shift.dayType ?? 'full']
+  const controls = (
+    <div className="flex shrink-0 items-center gap-2">
+      <DayTypeSelect data={data} />
+      {action}
+    </div>
+  )
+
   if (!punchInAt || !shiftEndAt) {
     return (
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
@@ -187,14 +196,14 @@ function ShiftCountdownCard({
               {manual ? 'Waiting for first login' : shift.error ? 'Sync unavailable' : 'Waiting for punch-in'}
             </p>
           </div>
-          {action}
+          {controls}
         </div>
         <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
           {manual
-            ? 'Your 9h 30m shift starts at your first login today.'
+            ? `Your ${shiftLength} shift starts at your first login today.`
             : shift.error
               ? shift.error
-              : `No punch-in yet for ${shift.date}. Starts 9h 30m window on first punch.`}
+              : `No punch-in yet for ${shift.date}. Starts the ${shiftLength} window on first punch.`}
         </p>
       </Card>
     )
@@ -218,12 +227,13 @@ function ShiftCountdownCard({
             >
               {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
             </span>
+            {shift.dayType && shift.dayType !== 'full' ? <DayChip kind={shift.dayType} /> : null}
           </div>
           <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
             {formatHms(remainingMs)}
           </p>
         </div>
-        {action}
+        {controls}
       </div>
 
       <div className="mt-3">

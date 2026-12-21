@@ -152,6 +152,12 @@ export interface DailyShiftRecord {
   punches: ShiftPunch[]
 }
 
+/** How long today runs: a full day, a half day or a full day less a short leave. */
+export type DayType = 'full' | 'half' | 'short'
+
+/** Shift length for each day type: 9h 30m, half of it, and 2 hours less. */
+export const DAY_TYPE_MINUTES: Record<DayType, number> = { full: 570, half: 285, short: 450 }
+
 /** Working hours for today, in epoch ms. */
 export interface ManualShift {
   startAt: number
@@ -176,6 +182,8 @@ export interface ShiftStatus {
   shiftEndAt: number | null
   /** Today's manual shift: first login + 9h 30m unless edited. Null before the first login. */
   manualShift: ManualShift | null
+  /** Today's day type, chosen by the user; full unless changed. Both shift modes use it. */
+  dayType: DayType
   todayPunches: ShiftPunch[]
   monthlyShifts: DailyShiftRecord[]
   phase: ShiftPhase
@@ -256,6 +264,8 @@ export interface PixelmateApi {
     photoFailed: () => void
     /** Change today's manual shift; times are "HH:MM". */
     setManual: (patch: { start?: string; end?: string }) => Promise<ShiftStatus>
+    /** Full day, half day or short leave for today. */
+    setDayType: (type: DayType) => Promise<ShiftStatus>
     onChange: (cb: (status: ShiftStatus) => void) => () => void
   }
   window: {

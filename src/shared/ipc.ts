@@ -26,6 +26,7 @@ export const IPC = {
   shiftRefresh: 'shift:refresh',
   shiftPhotoFailed: 'shift:photo-failed',
   shiftManual: 'shift:manual',
+  shiftDayType: 'shift:day-type',
   shiftChanged: 'shift:changed',
 
   windowIgnoreMouse: 'window:ignore-mouse',

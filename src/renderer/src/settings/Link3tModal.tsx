@@ -278,7 +278,7 @@ export function Link3tModal({
               {linkedShift?.punchInAt && linkedShift?.shiftEndAt ? (
                 <p className="text-sand-200">
                   Today&apos;s punch-in: <strong>{formatClock(linkedShift.punchInAt)}</strong> · Shift ends at{' '}
-                  <strong>{formatClock(linkedShift.shiftEndAt)}</strong> (+9h 30m).
+                  <strong>{formatClock(linkedShift.shiftEndAt)}</strong>.
                 </p>
               ) : (
                 <p className="text-sand-300">

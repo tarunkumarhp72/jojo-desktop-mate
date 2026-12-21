@@ -67,6 +67,7 @@ const api: PixelmateApi = {
     refresh: () => ipcRenderer.invoke(IPC.shiftRefresh),
     photoFailed: () => ipcRenderer.send(IPC.shiftPhotoFailed),
     setManual: (patch) => ipcRenderer.invoke(IPC.shiftManual, patch),
+    setDayType: (type) => ipcRenderer.invoke(IPC.shiftDayType, type),
     onChange: subscribe<ShiftStatus>(IPC.shiftChanged)
   },
   window: {

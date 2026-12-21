@@ -1,8 +1,16 @@
 import { EventEmitter } from 'node:events'
 import { app, powerMonitor, safeStorage } from 'electron'
-import type { AppSettings, DailyShiftRecord, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
+import type { AppSettings, DailyShiftRecord, DayType, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
 import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
-import { SHIFT_DURATION_MS, editManualShift, getManualShift, startManualShiftIfNeeded } from './manual-shift'
+import {
+  SHIFT_DURATION_MS,
+  editManualShift,
+  getDayType,
+  getManualShift,
+  setDayType,
+  shiftDurationMs,
+  startManualShiftIfNeeded
+} from './manual-shift'
 
 const API_BASE = 'https://3tapi.csgroupdevhub.com'
 /** Put in at build time from .env.local (see electron.vite.config.ts); never stored in git. */
@@ -581,6 +589,14 @@ export class ShiftService extends EventEmitter {
     return next
   }
 
+  /** Full day, half day or short leave for today, in either shift mode. */
+  setDayType(type: DayType): ShiftStatus {
+    setDayType(type)
+    const next = this.status()
+    this.emit('change', next)
+    return next
+  }
+
   /** The shift reminders run in right now, or null outside working hours. */
   activeShift(settings: AppSettings = getSettings()): ManualShift | null {
     const status = this.status(settings)
@@ -615,7 +631,8 @@ export class ShiftService extends EventEmitter {
     const today = localDateKey()
     const sameDay = cache?.date === today
     const punchInAt = sameDay ? (cache?.punchInAt ?? null) : null
-    const shiftEndAt = sameDay ? (cache?.shiftEndAt ?? null) : null
+    // The end follows today's day type (full, half or short leave), not the cached full-day end.
+    const shiftEndAt = punchInAt !== null ? punchInAt + shiftDurationMs() : null
     const connected = Boolean(auth?.email && (auth.passwordEnc || auth.passwordPlain || auth.token))
     // Reopened windows ask for the status first: renew a photo link that has run out.
     if (connected && isProfileImageExpiring(auth?.profileImage)) setImmediate(() => this.refreshPhoto())
@@ -636,7 +653,10 @@ export class ShiftService extends EventEmitter {
       shiftEndAt,
       manualShift: getManualShift(),
       todayPunches: sameDay ? (cache?.todayPunches ?? []) : [],
-      monthlyShifts: cache?.monthlyShifts ?? [],
+      monthlyShifts: (cache?.monthlyShifts ?? []).map((row) =>
+        row.date === today && punchInAt !== null ? { ...row, shiftEndTime: formatEpochHms(shiftEndAt as number) } : row
+      ),
+      dayType: getDayType(),
       phase,
       lastSyncedAt: cache?.lastSyncedAt ?? null,
       error: this.lastError
