@@ -2,10 +2,12 @@ import type { DailyShiftRecord, DayType } from '@shared/types'
 import { Select } from './ui'
 import type { DeskData } from './useDeskData'
 
+export const DAY_LENGTH: Record<DayType, string> = { full: '9h 30m', half: '4h 45m', short: '7h 30m' }
+
 const DAY_TYPE_OPTIONS: { value: DayType; label: string; hint: string }[] = [
-  { value: 'full', label: 'Full day', hint: '9h 30m' },
-  { value: 'half', label: 'Half day', hint: '4h 45m' },
-  { value: 'short', label: 'Short leave', hint: '7h 30m' }
+  { value: 'full', label: 'Full day', hint: DAY_LENGTH.full },
+  { value: 'half', label: 'Half day', hint: DAY_LENGTH.half },
+  { value: 'short', label: 'Short leave', hint: DAY_LENGTH.short }
 ]
 
 /** Full day, half day or short leave for today. The shift end and reminders follow it. */

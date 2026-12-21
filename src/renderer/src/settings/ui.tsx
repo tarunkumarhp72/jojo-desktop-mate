@@ -302,7 +302,7 @@ export function Select<T extends string>({
     <SelectPrimitive.Root value={value} onValueChange={(next) => onChange(next as T)}>
       <SelectPrimitive.Trigger
         aria-label={label}
-        className="pm-focus inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[length:var(--fs-hint)] font-medium text-sand-200 ring-1 ring-inset ring-white/10 transition hover:bg-white/5 hover:text-sand-100 data-[state=open]:bg-white/5"
+        className="pm-focus inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[length:var(--fs-hint)] font-medium text-sand-200 ring-1 ring-inset ring-white/10 transition hover:bg-white/5 hover:text-sand-100 data-[state=open]:bg-white/5"
       >
         <SelectPrimitive.Value>{current?.label}</SelectPrimitive.Value>
         <SelectPrimitive.Icon>

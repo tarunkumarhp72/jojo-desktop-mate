@@ -3,7 +3,7 @@ import type { AppSettings, ShiftScheduleMode, ThemeMode, UpdateState } from '@sh
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
-import { DayChip, DayTypeSelect, dayKind, withHolidays } from '../DayType'
+import { DAY_LENGTH, DayChip, DayTypeSelect, dayKind, withHolidays } from '../DayType'
 import { useUpdate } from '../useUpdate'
 
 function formatShiftClock(ms: number): string {
@@ -269,7 +269,7 @@ export function General({
                         </span>
                         <span className="text-sand-500">→</span>
                         <span className="text-sand-500">
-                          Shift end (+{{ full: '9h 30m', half: '4h 45m', short: '7h 30m' }[shift.dayType ?? 'full']}):{' '}
+                          Shift end (+{DAY_LENGTH[shift.dayType ?? 'full']}):{' '}
                           <strong className="font-semibold text-sand-100">
                             {formatShiftClock(shift.shiftEndAt)}
                           </strong>

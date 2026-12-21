@@ -4,7 +4,7 @@ import type { AppSettings, AvatarState, DailyPoint, ReminderId } from '@shared/t
 import { bridge } from '../../lib/bridge'
 import { Button, Card, Icon, type IconName } from '../ui'
 import type { DeskData } from '../useDeskData'
-import { DayChip, DayTypeSelect } from '../DayType'
+import { DAY_LENGTH, DayTypeSelect } from '../DayType'
 
 const ANIMATIONS: { state: AvatarState; label: string; icon: IconName }[] = [
   { state: 'idle', label: 'Idle', icon: 'person' },
@@ -178,7 +178,7 @@ function ShiftCountdownCard({
     </Button>
   )
 
-  const shiftLength = { full: '9h 30m', half: '4h 45m', short: '7h 30m' }[shift.dayType ?? 'full']
+  const shiftLength = DAY_LENGTH[shift.dayType ?? 'full']
   const controls = (
     <div className="flex shrink-0 items-center gap-2">
       <DayTypeSelect data={data} />
@@ -189,7 +189,7 @@ function ShiftCountdownCard({
   if (!punchInAt || !shiftEndAt) {
     return (
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div>
             <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
             <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
@@ -213,27 +213,29 @@ function ShiftCountdownCard({
 
   return (
     <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift remaining</p>
-            <span
-              className="rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
-              style={
-                ended
-                  ? { backgroundColor: '#f59e0b22', color: '#d97706' }
-                  : { backgroundColor: '#34d39922', color: '#10b981' }
-              }
-            >
-              {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
-            </span>
-            {shift.dayType && shift.dayType !== 'full' ? <DayChip kind={shift.dayType} /> : null}
-          </div>
-          <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
-            {formatHms(remainingMs)}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex items-center gap-2">
+          <p className="whitespace-nowrap text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">
+            Shift remaining
           </p>
+          <span
+            className="whitespace-nowrap rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
+            style={
+              ended
+                ? { backgroundColor: '#f59e0b22', color: '#d97706' }
+                : { backgroundColor: '#34d39922', color: '#10b981' }
+            }
+          >
+            {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
+          </span>
         </div>
-        {controls}
+        {action}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <p className="font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
+          {formatHms(remainingMs)}
+        </p>
+        <DayTypeSelect data={data} />
       </div>
 
       <div className="mt-3">

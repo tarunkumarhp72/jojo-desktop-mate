@@ -1,6 +1,6 @@
 {
   "name": "jojo",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "jojo - Your Personal 3D Health Companion",
   "main": "./out/main/index.js",
   "author": "jojo",
