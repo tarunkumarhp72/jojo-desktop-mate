@@ -7,6 +7,7 @@ import { Reminders } from './panels/Reminders'
 import { Link3tModal } from './Link3tModal'
 import { Icon, type IconName } from './ui'
 import { useDeskData } from './useDeskData'
+import { DAY_LENGTH } from './DayType'
 import { NotificationBell } from './NotificationBell'
 import { UpdateBanner } from './UpdateBanner'
 
@@ -143,7 +144,7 @@ export function SettingsApp() {
                 : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
                   ? 'Starts on first 3T punch.'
                   : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
-                    ? '9h 30m shift complete.'
+                    ? `${DAY_LENGTH[data.shift.dayType ?? 'full']} shift complete.`
                     : `${data.reminders.filter((r) => r.enabled).length} habits active today.`}
             </p>
           </div>
