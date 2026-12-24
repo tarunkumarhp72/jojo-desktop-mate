@@ -2,6 +2,7 @@ import { app, powerMonitor, shell } from 'electron'
 import { forecastUrl, placeName, placesFrom, placesUrl, reportFrom, reverseUrl, rounded, stationsUrl, weatherFrom } from '@shared/weather'
 import type { Place, Weather, WeatherState } from '@shared/types'
 import { getSettings, readRuntime, writeRuntime } from './db'
+import { getSystemIdleSeconds } from './idle'
 import { locate, type Position } from './location'
 
 const EVERY_MS = 15 * 60_000
@@ -71,7 +72,7 @@ export function stopWeather(): void {
 function again(ms: number): void {
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => {
-    if (powerMonitor.getSystemIdleTime() > AWAY_SECONDS) again(EVERY_MS)
+    if (getSystemIdleSeconds() > AWAY_SECONDS) again(EVERY_MS)
     else void refreshWeather()
   }, ms)
 }
@@ -128,7 +129,7 @@ export async function refreshWeather(asked = false, waitingSince?: number): Prom
       if (found === 'blocked') {
         position = null
         if (state.status !== 'blocked') publish({ status: 'blocked', weather: null, roughKm: null })
-        if (asked) void shell.openExternal('ms-settings:privacy-location')
+        if (asked && process.platform === 'win32') void shell.openExternal('ms-settings:privacy-location')
         const since = asked ? Date.now() : waitingSince
         const waiting = since !== undefined && Date.now() - since < WAIT_FOR_MS
         timer = setTimeout(() => void refreshWeather(false, waiting ? since : undefined), waiting ? WAIT_MS : EVERY_MS)

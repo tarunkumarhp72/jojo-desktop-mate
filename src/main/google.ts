@@ -6,6 +6,7 @@ import { googleEvent } from '@shared/events'
 import { addDays, dateKey } from '@shared/festivals'
 import type { CalendarEventInput, GoogleEvent, GoogleState } from '@shared/types'
 import { readRuntime, writeRuntime } from './db'
+import { hasStrongEncryption } from './shift'
 
 const CLIENT_ID = __JOJO_GOOGLE_CLIENT_ID__
 const CLIENT_SECRET = __JOJO_GOOGLE_CLIENT_SECRET__
@@ -129,7 +130,7 @@ function emailIn(idToken: unknown): string {
 
 export async function connectGoogle(): Promise<void> {
   if (!CLIENT_ID) throw new Error('Google sign-in is not set up in this version of jojo.')
-  if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows can't store the sign-in safely on this PC.")
+  if (!hasStrongEncryption()) throw new Error("The sign-in can't be stored safely on this PC.")
   const verifier = randomBytes(48).toString('base64url')
   const { code, redirect } = await askGoogle(createHash('sha256').update(verifier).digest('base64url'))
   const response = await request(

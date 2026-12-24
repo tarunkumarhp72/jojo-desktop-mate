@@ -149,6 +149,13 @@ export function createAvatarWindow(): BrowserWindow {
     if (avatarWindow && getSettings().alwaysOnTop) {
       applyAlwaysOnTop(avatarWindow, true)
     }
+    if (process.platform === 'linux' && ignoringMouse) {
+      startCursorProbe()
+    }
+  })
+
+  avatarWindow.on('hide', () => {
+    stopCursorProbe()
   })
 
   avatarWindow.on('hide', () => stopEffect())
@@ -166,6 +173,8 @@ export function createAvatarWindow(): BrowserWindow {
   })
 
   avatarWindow.on('closed', () => {
+    stopCursorProbe()
+    ignoringMouse = false
     avatarWindow = null
   })
 
@@ -231,9 +240,51 @@ export function trayIconPath(): string | undefined {
   return candidates.find((p) => existsSync(p))
 }
 
+let ignoringMouse = false
+let cursorProbeTimer: NodeJS.Timeout | null = null
+let lastProbePoint: { x: number; y: number } | null = null
+
+function stopCursorProbe(): void {
+  if (cursorProbeTimer) clearInterval(cursorProbeTimer)
+  cursorProbeTimer = null
+  lastProbePoint = null
+}
+
+function startCursorProbe(): void {
+  if (process.platform !== 'linux' || cursorProbeTimer) return
+  cursorProbeTimer = setInterval(() => {
+    const win = getAvatarWindow()
+    if (!win || !win.isVisible() || !ignoringMouse) {
+      stopCursorProbe()
+      return
+    }
+    const pt = screen.getCursorScreenPoint()
+    const bounds = win.getBounds()
+    const x = Math.round(pt.x - bounds.x)
+    const y = Math.round(pt.y - bounds.y)
+    const inside = x >= 0 && y >= 0 && x < bounds.width && y < bounds.height
+    if (inside) {
+      if (!lastProbePoint || lastProbePoint.x !== x || lastProbePoint.y !== y) {
+        lastProbePoint = { x, y }
+        win.webContents.send(IPC.windowCursorProbe, lastProbePoint)
+      }
+    } else if (lastProbePoint !== null) {
+      lastProbePoint = null
+      win.webContents.send(IPC.windowCursorProbe, null)
+    }
+  }, 50)
+}
+
 export function setIgnoreMouse(ignore: boolean): void {
   const win = getAvatarWindow()
   if (!win) return
+  if (process.platform === 'linux') {
+    ignoringMouse = ignore
+    win.setIgnoreMouseEvents(ignore)
+    if (ignore && win.isVisible()) startCursorProbe()
+    else stopCursorProbe()
+    return
+  }
   // `forward` keeps mousemove flowing so the renderer can notice when the cursor
   // is back over the avatar and hand control back to the window.
   win.setIgnoreMouseEvents(ignore, { forward: true })

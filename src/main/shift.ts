@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { app, powerMonitor, safeStorage } from 'electron'
+import { app, safeStorage } from 'electron'
 import type { AppSettings, DailyShiftRecord, DayType, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
 import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
+import { isUserActive } from './idle'
 import {
   SHIFT_DURATION_MS,
   editManualShift,
@@ -224,14 +225,23 @@ export function extractShiftHistory(
   return { todayPunches, monthlyShifts }
 }
 
+export function hasStrongEncryption(): boolean {
+  if (!app.isReady() || !safeStorage.isEncryptionAvailable()) return false
+  if (process.platform === 'linux') {
+    return safeStorage.getSelectedStorageBackend() !== 'basic_text'
+  }
+  return true
+}
+
 function encryptSecret(plain: string): Pick<StoredShiftAuth, 'passwordEnc' | 'passwordPlain'> {
   try {
-    if (app.isReady() && safeStorage.isEncryptionAvailable()) {
+    if (hasStrongEncryption()) {
       return { passwordEnc: safeStorage.encryptString(plain).toString('base64') }
     }
   } catch {
     // Fall back when OS keyring encryption is unavailable.
   }
+  if (process.platform === 'linux') return {}
   return { passwordPlain: plain }
 }
 
@@ -246,7 +256,7 @@ function decryptSecret(auth: StoredShiftAuth | null): string | null {
   if (!auth) return null
   if (auth.passwordEnc) {
     try {
-      if (app.isReady() && safeStorage.isEncryptionAvailable()) {
+      if (hasStrongEncryption()) {
         return safeStorage.decryptString(Buffer.from(auth.passwordEnc, 'base64'))
       }
     } catch {
@@ -560,7 +570,7 @@ export class ShiftService extends EventEmitter {
 
   onSystemResume(): void {
     // Windows also wakes by itself at night; only sync when someone is there.
-    if (powerMonitor.getSystemIdleState(IDLE_SECONDS) === 'active') this.syncNow()
+    if (isUserActive(IDLE_SECONDS)) this.syncNow()
     this.scheduleNextPoll()
   }
 
@@ -833,7 +843,7 @@ export class ShiftService extends EventEmitter {
       const latest = this.status()
       const latestPlan = computeNextBiometricPoll(Date.now(), latest.punchInAt !== null)
       // Nobody at the PC means no new punch to show; unlocking syncs anyway.
-      const present = powerMonitor.getSystemIdleState(IDLE_SECONDS) === 'active'
+      const present = isUserActive(IDLE_SECONDS)
       if (latestPlan.pollNow && present) {
         void this.autoRefresh()
       } else {

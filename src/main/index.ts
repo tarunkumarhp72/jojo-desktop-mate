@@ -1,6 +1,8 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor, shell } from 'electron'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
+import { setScreenLocked } from './idle'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
 import { createAvatarWindow, createSettingsWindow, hideAvatar } from './windows'
@@ -12,6 +14,43 @@ import { cancelGoogle } from './google'
 import { stopWeather } from './weather'
 
 const hiddenLaunch = process.argv.includes('--hidden')
+let screenSaverMonitor: ChildProcess | null = null
+
+function startLinuxUnlockMonitor(): void {
+  if (process.platform !== 'linux' || screenSaverMonitor) return
+  try {
+    const child = spawn(
+      'gdbus',
+      ['monitor', '--session', '--dest', 'org.gnome.ScreenSaver', '--object-path', '/org/gnome/ScreenSaver'],
+      { stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    screenSaverMonitor = child
+    let buffer = ''
+    child.stdout?.setEncoding('utf8')
+    child.stdout?.on('data', (chunk: string) => {
+      buffer += chunk
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (line.includes('ActiveChanged (true,)')) {
+          setScreenLocked(true)
+        } else if (line.includes('ActiveChanged (false,)')) {
+          setScreenLocked(false)
+          // Electron does not send this on Linux; 3T, the weather and updates all wait for it.
+          powerMonitor.emit('unlock-screen')
+        }
+      }
+    })
+    child.on('error', () => {
+      if (screenSaverMonitor === child) screenSaverMonitor = null
+    })
+    child.on('exit', () => {
+      if (screenSaverMonitor === child) screenSaverMonitor = null
+    })
+  } catch {
+    // Carry on without unlock monitoring if gdbus is unavailable.
+  }
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -61,6 +100,7 @@ if (!app.requestSingleInstanceLock()) {
 
     // Win+L then password does not restart the app, so sync 3T whenever the user comes back.
     powerMonitor.on('unlock-screen', () => shiftService.syncNow())
+    startLinuxUnlockMonitor()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createSettingsWindow()
@@ -72,6 +112,10 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('before-quit', () => {
+    if (screenSaverMonitor) {
+      screenSaverMonitor.kill()
+      screenSaverMonitor = null
+    }
     shiftService.stop()
     engine.stop()
     stopCalendar()

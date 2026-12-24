@@ -166,7 +166,7 @@ export function General({
       </Card>
 
       <Card className="mb-4">
-        <Row title="Theme" hint="Follow Windows, or choose White or Dark. With the weather on, System also turns dark at night.">
+        <Row title="Theme" hint="Follow the system, or choose White or Dark. With the weather on, System also turns dark at night.">
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
               [
@@ -436,7 +436,10 @@ export function General({
       </Card>
 
       <Card>
-        <Row title="Launch at Windows start" hint="Starts minimised to the tray when you sign in.">
+        <Row
+          title={bridge.app.platform === 'linux' ? 'Launch at login' : 'Launch at Windows start'}
+          hint="Starts minimised to the tray when you sign in."
+        >
           <Toggle
             checked={settings.launchAtLogin}
             label="Launch at login"
@@ -454,7 +457,7 @@ export function General({
           />
         </Row>
         <div className="h-px bg-white/5" />
-        <Row title="Spoken reminders" hint="Read the message aloud with a Windows system voice.">
+        <Row title="Spoken reminders" hint="Read the message aloud with a system voice.">
           <Toggle
             checked={settings.voiceEnabled}
             label="Voice"

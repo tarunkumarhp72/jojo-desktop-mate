@@ -28,7 +28,8 @@ $plain = [Globalization.CultureInfo]::InvariantCulture
 
 /** Where the PC is. `blocked` when location is off in Windows, null when it can't be told. */
 export function locate(): Promise<Position | 'blocked' | null> {
-  if (process.platform !== 'win32') return Promise.resolve(null)
+  // Elsewhere the user types a city.
+  if (process.platform !== 'win32') return Promise.resolve('blocked')
   return new Promise((resolve) => {
     execFile(
       'powershell.exe',

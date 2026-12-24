@@ -104,13 +104,16 @@ export function releasesFromFeed(xml: string): Release[] {
   return releases.sort((a, b) => (newerThan(a.tag, b.tag) ? -1 : newerThan(b.tag, a.tag) ? 1 : 0))
 }
 
-/** The highest release above this version that can really be installed (it has latest.yml). */
+/** Made by the build and uploaded with each release. */
+const FEED_FILE = process.platform === 'linux' ? 'latest-linux.yml' : 'latest.yml'
+
+/** The highest release above this version that can really be installed on this system. */
 async function newestRelease(): Promise<Release | null> {
   const feed = await fetch(`${feedBase}/releases.atom`, { signal: AbortSignal.timeout(20_000) })
   if (!feed.ok) throw new Error(`GitHub answered ${feed.status}`)
   for (const release of releasesFromFeed(await feed.text())) {
     if (!newerThan(release.tag, app.getVersion())) break
-    const yml = await fetch(`${feedBase}/releases/download/${release.tag}/latest.yml`, {
+    const yml = await fetch(`${feedBase}/releases/download/${release.tag}/${FEED_FILE}`, {
       method: 'HEAD',
       signal: AbortSignal.timeout(20_000)
     })

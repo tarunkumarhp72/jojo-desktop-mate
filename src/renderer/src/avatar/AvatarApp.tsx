@@ -96,6 +96,10 @@ export function AvatarApp() {
 
     setInteractive(false)
     refresh()
+    const unsubscribeProbe = bridge.window.onCursorProbe((point) => {
+      cursor.current = point
+      refresh()
+    })
     window.addEventListener('mousemove', move)
     document.addEventListener('mouseleave', leave)
     window.addEventListener('pointerdown', press, true)
@@ -103,6 +107,7 @@ export function AvatarApp() {
     window.addEventListener('pointercancel', release, true)
     window.addEventListener('blur', release)
     return () => {
+      unsubscribeProbe()
       refreshPointer.current = () => {}
       window.clearTimeout(hideTimer)
       window.removeEventListener('mousemove', move)

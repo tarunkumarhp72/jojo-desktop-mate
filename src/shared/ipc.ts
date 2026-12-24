@@ -53,6 +53,7 @@ export const IPC = {
   windowCorner: 'window:corner',
   windowSnap: 'window:snap',
   windowHide: 'window:hide',
+  windowCursorProbe: 'window:cursor-probe',
 
   appOpenSettings: 'app:open-settings',
   appVersion: 'app:version',

@@ -38,6 +38,9 @@ export function WeatherIcon({ weather, className }: { weather: Pick<Weather, 'ki
   )
 }
 
+/** Windows can tell where the PC is; on Linux the user types a city. */
+const ON_LINUX = bridge.app.platform === 'linux'
+
 /** Temperature and sky, in the free half of the first card. */
 export function WeatherBlock({ state }: { state: WeatherState }) {
   const { status, weather, roughKm } = state
@@ -47,12 +50,14 @@ export function WeatherBlock({ state }: { state: WeatherState }) {
       <div className="min-w-[170px] text-left sm:text-right">
         <p className="text-[length:var(--fs-hint)] text-sand-500">
           {status === 'blocked'
-            ? 'Location is off in Windows.'
+            ? ON_LINUX
+              ? 'Choose your city in General.'
+              : 'Location is off in Windows.'
             : status === 'offline'
               ? 'No weather right now. Trying again soon.'
               : 'Looking up your weather…'}
         </p>
-        {status === 'blocked' && (
+        {status === 'blocked' && !ON_LINUX && (
           <Button size="sm" className="mt-2" onClick={() => bridge.weather.openSettings()}>
             Turn it on
           </Button>
@@ -86,6 +91,7 @@ export function WeatherBlock({ state }: { state: WeatherState }) {
 }
 
 function statusText({ status, weather, roughKm }: WeatherState, chosen: Place | null): string {
+  if (status === 'blocked' && ON_LINUX) return 'Type your city below to see its weather.'
   if (status === 'blocked') return 'Location is off in Windows. Turn it on there, or type your city below.'
   if (status === 'offline') return 'The weather could not be fetched. jojo keeps trying.'
   if (!weather) return 'Looking up your weather…'
@@ -133,7 +139,7 @@ export function WeatherRows({ data, settings, state }: { data: DeskData; setting
     <>
       <Row
         title="Weather"
-        hint="Show the temperature on the dashboard and let the real sky change the theme. Uses this PC's location, to about 1 km."
+        hint={`Show the temperature on the dashboard and let the real sky change the theme. ${ON_LINUX ? 'Choose a city first.' : "Uses this PC's location, to about 1 km."}`}
       >
         <Toggle
           checked={settings.weatherEnabled}
@@ -146,7 +152,7 @@ export function WeatherRows({ data, settings, state }: { data: DeskData; setting
           <p aria-live="polite" className="text-[length:var(--fs-hint)] text-sand-300">
             {statusText(state, settings.weatherPlace)}
           </p>
-          {state.status === 'blocked' && (
+          {state.status === 'blocked' && !ON_LINUX && (
             <Button size="sm" onClick={() => bridge.weather.openSettings()}>
               Open Windows location settings
             </Button>
@@ -158,7 +164,7 @@ export function WeatherRows({ data, settings, state }: { data: DeskData; setting
             <Button size="sm" type="submit" disabled={busy || query.trim().length < 2}>
               {busy ? 'Searching…' : 'Search'}
             </Button>
-            {settings.weatherPlace && (
+            {settings.weatherPlace && !ON_LINUX && (
               <Button size="sm" onClick={() => choose(null)}>
                 Use my location
               </Button>

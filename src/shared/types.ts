@@ -437,6 +437,7 @@ export interface PixelmateApi {
     resizeEnd: () => void
     moveToCorner: (corner: Corner) => void
     snapToCorner: () => void
+    onCursorProbe: (cb: (point: { x: number; y: number } | null) => void) => () => void
   }
   model: {
     loadBytes: () => Promise<{ name: string; buffer: ArrayBuffer } | null>

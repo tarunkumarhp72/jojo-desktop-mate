@@ -561,7 +561,8 @@ export function createDemoBridge(): PixelmateApi {
       resizeStart: () => undefined,
       resizeEnd: () => undefined,
       moveToCorner: () => undefined,
-      snapToCorner: () => undefined
+      snapToCorner: () => undefined,
+      onCursorProbe: () => () => undefined
     },
     model: {
       loadBytes: async () => null

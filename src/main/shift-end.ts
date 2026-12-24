@@ -1,9 +1,9 @@
-import { powerMonitor } from 'electron'
 import { daySummary, farewellEffects, goodbye, hours, shiftEndStep, type ShiftEndLog } from '@shared/shift-end'
 import type { ReminderFire } from '@shared/types'
 import { getStats, readRuntime, writeRuntime } from './db'
 import { currentSeason } from './festivals'
 import { screenTaken } from './fullscreen'
+import { getSystemIdleSeconds } from './idle'
 import { engine } from './reminders'
 import { shiftService } from './shift'
 import { toast } from './toast'
@@ -51,7 +51,7 @@ async function tick(): Promise<void> {
   const worked = hours(shift.endAt - shift.startAt)
   const summary = daySummary(getStats())
   toast('Shift complete!', `${worked} · ${summary}. ${goodbye(shift.endAt)}`)
-  if (powerMonitor.getSystemIdleTime() > AWAY_SECONDS || (await screenTaken())) return
+  if (getSystemIdleSeconds() > AWAY_SECONDS || (await screenTaken())) return
   waiting = {
     reminderId: SHIFT_END_ID,
     message: 'Shift complete!',
