@@ -2,6 +2,14 @@ appId: com.jojo.app
 productName: jojo
 copyright: Copyright © 2026 jojo
 
+# Where installed copies look for updates. Each GitHub release needs the installer,
+# its .blockmap and latest.yml (all three are made by the build).
+publish:
+  provider: github
+  owner: tarunkumarhp72
+  repo: jojo-desktop-mate
+  releaseType: release
+
 directories:
   buildResources: resources
   output: release
@@ -11,7 +19,10 @@ files:
   - package.json
   - '!**/*.map'
   # C source, only needed to compile better-sqlite3.
-  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/better-sqlite3/{deps,src,build}/**'
+  - '!node_modules/node-addon-api/**'
+  # The bundled copies for browsers; Node loads js-yaml/lib.
+  - '!node_modules/js-yaml/dist/**'
 
 # Chromium's own menus and dialogs; jojo's text is English.
 electronLanguages:

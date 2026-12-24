@@ -8,6 +8,8 @@ let dbusIdleSeconds = 0
 let lastDbusQueryAt = 0
 let dbusQueryInFlight = false
 
+export const isScreenLocked = (): boolean => screenLocked
+
 export function setScreenLocked(locked: boolean): void {
   screenLocked = locked
 }

@@ -13,6 +13,7 @@ const COLUMNS = [
     title: 'On this page',
     links: [
       ['#reminders', 'Reminders'],
+      ['#festivals', 'Festivals'],
       ['#day', 'Your day'],
       ['#avatars', 'Avatars'],
       ['#questions', 'Questions']

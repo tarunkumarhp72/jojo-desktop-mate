@@ -1,24 +1,37 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { bridge } from '../lib/bridge'
 import { AvatarPanel } from './panels/AvatarPanel'
 import { General } from './panels/General'
 import { Overview } from './panels/Overview'
 import { Reminders } from './panels/Reminders'
 import { Link3tModal } from './Link3tModal'
+import type { MissedEvent } from '@shared/types'
 import { Icon, type IconName } from './ui'
 import { useDeskData } from './useDeskData'
+import { NotificationBell } from './NotificationBell'
+import { UpdateBanner } from './UpdateBanner'
+import { ChristmasBackdrop, ChristmasTree, LightString, SantaHat, SidebarSnow } from './Christmas'
+import { Bunting, FestivalBackdrop, FestivalEmblem, SidebarDrift, type DashboardLook } from './Festival'
+import { useCalendar } from '../lib/useCalendar'
+import { useWeather } from '../lib/useWeather'
+import { Calendar } from './panels/Calendar'
 
-type Tab = 'overview' | 'reminders' | 'avatar' | 'general'
+type Tab = 'overview' | 'reminders' | 'calendar' | 'avatar' | 'general'
 
 const NAV: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'overview', label: 'Overview', icon: 'home' },
   { id: 'reminders', label: 'Reminders', icon: 'bell' },
+  { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'avatar', label: 'Avatar', icon: 'person' },
   { id: 'general', label: 'General', icon: 'sliders' }
 ]
 
-function BrandMark() {
+const NONE: MissedEvent[] = []
+
+function BrandMark({ festive }: { festive: boolean }) {
   return (
     <div className="relative grid h-8 w-8 shrink-0 place-items-center rounded-md border border-white/15 bg-[#242426]">
+      {festive && <SantaHat className="absolute -left-2.5 -top-3 z-10 w-8 -rotate-[18deg]" />}
       <svg viewBox="0 0 20 20" className="h-5 w-5" fill="#f4f4f5">
         {/* Top row: j . */}
         <rect x="3" y="1.4" width="2.2" height="2" rx="0.3" />
@@ -50,19 +63,54 @@ export function SettingsApp() {
   const data = useDeskData()
   const [tab, setTab] = useState<Tab>('overview')
   const [linkModalOpen, setLinkModalOpen] = useState(false)
+  const openGeneral = useCallback(() => setTab('general'), [])
   const themeSetting = data.settings?.theme ?? 'system'
 
+  const { calendar, season } = useCalendar()
+  const festive = season.festival === 'christmas'
+  // Never a bare page: without a festival, the season.
+  const festival: DashboardLook | null = season.festival === 'christmas' ? null : (season.festival ?? season.name)
+  const weather = useWeather()
+  const sky = festival && !season.festival ? weather.weather : null
+  const night = sky !== null && !sky.day
+  // It gets dark in here when it is dark outside, unless the user has chosen White.
+  const gloomy = night || sky?.kind === 'storm'
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = (): void => {
-      const resolved = themeSetting === 'system' ? (mq.matches ? 'dark' : 'light') : themeSetting
+      const resolved = themeSetting === 'system' ? (mq.matches || gloomy ? 'dark' : 'light') : themeSetting
       document.documentElement.dataset.theme = resolved
     }
     apply()
     if (themeSetting !== 'system') return
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [themeSetting])
+  }, [themeSetting, gloomy])
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-night', night && themeSetting !== 'light')
+  }, [night, themeSetting])
+  useEffect(() => {
+    const page = document.documentElement
+    page.dataset.season = season.festival ?? season.name
+    page.toggleAttribute('data-festive', festival !== null)
+  }, [season.festival, season.name, festival])
+
+  // The decorations rest while another window is in use.
+  useEffect(() => {
+    const page = document.documentElement
+    const update = (): void => {
+      page.toggleAttribute('data-resting', document.hidden || !document.hasFocus())
+    }
+    update()
+    window.addEventListener('focus', update)
+    window.addEventListener('blur', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      window.removeEventListener('focus', update)
+      window.removeEventListener('blur', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
 
   if (!data.settings) {
     return (
@@ -73,14 +121,15 @@ export function SettingsApp() {
   }
 
   const settings = data.settings
-  const paused = Boolean(data.status?.pausedUntil && data.status.pausedUntil > Date.now())
 
   return (
     <div className="pm-settings-root flex h-screen flex-col overflow-hidden bg-carbon-950 text-sand-100 sm:flex-row">
-      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9" />
-      <aside className="relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 sm:w-[196px] md:w-[228px] sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:pb-5 sm:pt-9">
+      <div className="pm-window-drag pointer-events-auto absolute inset-x-0 top-0 z-30 h-9 sm:right-auto sm:w-[196px] md:w-[228px]" />
+      <aside className="pm-sidebar relative z-10 flex shrink-0 flex-row items-center justify-between gap-3 border-b border-white/[0.07] bg-carbon-900 px-3 pb-2.5 pt-9 sm:w-[196px] md:w-[228px] sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:pb-5 sm:pt-9">
+        {festive && <SidebarSnow />}
+        {festival && <SidebarDrift festival={festival} weather={weather.weather} />}
         <div className="flex items-center gap-2.5 px-1 md:px-2">
-          <BrandMark />
+          <BrandMark festive={festive} />
           <div className="hidden sm:block">
             <p className="font-display text-[length:var(--fs-title)] font-semibold tracking-[-0.01em] text-sand-100">jojo</p>
             <p className="text-[length:var(--fs-micro)] text-sand-500">Desk break reminders</p>
@@ -94,6 +143,7 @@ export function SettingsApp() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => setTab(item.id)}
                 className={`pm-focus group relative flex items-center gap-2 rounded-md px-2.5 py-2 text-left transition sm:w-full sm:gap-2.5 ${
                   isActive ? 'bg-white/[0.07] text-sand-100' : 'text-sand-500 hover:bg-white/[0.04] hover:text-sand-200'
@@ -102,7 +152,7 @@ export function SettingsApp() {
                 {isActive && (
                   <span className="hidden sm:block absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-sm bg-mint-400" />
                 )}
-                <span className={isActive ? 'text-mint-300' : 'text-sand-500 group-hover:text-sand-300'}>
+                <span className={`hidden sm:block ${isActive ? 'text-mint-300' : 'text-sand-500 group-hover:text-sand-300'}`}>
                   <Icon name={item.icon} />
                 </span>
                 <span className="flex-1 text-[length:var(--fs-body)] font-medium">{item.label}</span>
@@ -111,58 +161,50 @@ export function SettingsApp() {
           })}
         </nav>
 
-        <div className="hidden sm:mt-auto sm:block sm:space-y-2">
-          <div className="px-2">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  paused || (data.shift?.mode === 'biometric' && data.shift.phase !== 'active')
-                    ? 'bg-amber-400'
-                    : 'bg-sand-100'
-                }`}
-              />
-              <p className="text-[length:var(--fs-hint)] font-medium text-sand-200">
-                {paused
-                  ? 'Reminders paused'
-                  : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
-                    ? 'Waiting for punch-in'
-                    : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
-                      ? 'Shift ended'
-                      : data.shift?.mode === 'biometric' && data.shift.phase === 'unconfigured'
-                        ? '3T sign-in needed'
-                        : 'Reminders running'}
-              </p>
-            </div>
-            <p className="mt-1 text-[length:var(--fs-micro)] leading-snug text-sand-500">
-              {paused
-                ? `Back in ${Math.max(1, Math.round(((data.status?.pausedUntil ?? 0) - Date.now()) / 60_000))} minutes.`
-                : data.shift?.mode === 'biometric' && data.shift.phase === 'waiting_punch'
-                  ? 'Starts on first 3T punch.'
-                  : data.shift?.mode === 'biometric' && data.shift.phase === 'ended'
-                    ? '9h 30m shift complete.'
-                    : `${data.reminders.filter((r) => r.enabled).length} habits active today.`}
-            </p>
+        {festive && (
+          <div className="hidden sm:mt-auto sm:block">
+            <ChristmasTree />
           </div>
+        )}
+        {festival && (
+          <div className="hidden sm:mt-auto sm:block">
+            <FestivalEmblem festival={festival} />
+          </div>
+        )}
+        <div className={`hidden sm:block sm:space-y-2 sm:mt-1`}>
           <p className="px-2 text-[length:var(--fs-micro)] text-sand-500/70">v{data.version} · on-device only</p>
         </div>
       </aside>
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        <div className="hidden h-9 shrink-0 border-b border-white/[0.07] bg-carbon-950 sm:block" />
+        {festive && <ChristmasBackdrop />}
+        {festival && <FestivalBackdrop festival={festival} weather={weather.weather} />}
+        {/* The window's own buttons sit at the top right on Windows and Linux. */}
+        <div className="pm-title-bar pm-window-drag hidden h-9 shrink-0 items-center justify-end border-b border-white/[0.07] bg-carbon-950 sm:flex">
+          <div className={bridge.app.platform === 'darwin' ? 'mr-3' : 'mr-[150px]'}>
+            <NotificationBell data={data} missed={calendar?.missed ?? NONE} openGeneral={openGeneral} />
+          </div>
+        </div>
         <main className="pm-scroll flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1680px] px-5 pb-12 pt-5 sm:px-8 sm:pt-6 lg:px-12">
+          {festive && <LightString />}
+          {festival && <Bunting festival={festival} />}
+          <div className={`mx-auto w-full max-w-[1680px] px-5 pb-12 sm:px-8 lg:px-12 ${season.festival ? 'pt-11' : 'pt-5 sm:pt-6'}`}>
+            <UpdateBanner />
             {tab === 'overview' && (
               <Overview
                 data={data}
                 settings={settings}
+                season={season}
+                weather={weather}
                 notify={() => undefined}
                 onOpenGeneral={() => setTab('general')}
                 onOpenLink3t={() => setLinkModalOpen(true)}
               />
             )}
             {tab === 'reminders' && <Reminders data={data} />}
+            {tab === 'calendar' && calendar && <Calendar calendar={calendar} />}
             {tab === 'avatar' && <AvatarPanel data={data} settings={settings} />}
-            {tab === 'general' && <General data={data} settings={settings} />}
+            {tab === 'general' && <General data={data} settings={settings} weather={weather} />}
           </div>
         </main>
       </div>
@@ -170,6 +212,7 @@ export function SettingsApp() {
       <Link3tModal
         data={data}
         settings={settings}
+        season={season}
         manualOpen={linkModalOpen}
         onManualClose={() => setLinkModalOpen(false)}
       />

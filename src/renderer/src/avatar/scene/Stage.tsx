@@ -2,10 +2,14 @@ import { Suspense, useRef, type ReactNode, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
-import type { AppSettings, AvatarState } from '@shared/types'
+import type { AppSettings, AvatarState, Season } from '@shared/types'
+import type { ActiveWalk } from '../useAvatarEngine'
 import { Character } from './GltfCharacter'
 import { ProceduralHuman } from './ProceduralHuman'
 import { SilhouetteProbe } from './SilhouetteProbe'
+
+/** No season: the avatar's own clothes. */
+export const PLAIN: Season = { name: 'summer', winter: false, festival: null }
 
 function CameraRig({ subtle }: { subtle: boolean }) {
   const { camera, pointer } = useThree()
@@ -22,7 +26,7 @@ function CameraRig({ subtle }: { subtle: boolean }) {
   return null
 }
 
-function Lights() {
+export function Lights() {
   return (
     <>
       <ambientLight intensity={0.45} />
@@ -46,11 +50,11 @@ const PREVIEW_YAW =
     : 0
 
 function CharacterFacing({
-  state,
+  sideways,
   direction,
   children
 }: {
-  state: AvatarState
+  sideways: boolean
   direction: 'left' | 'right'
   children: ReactNode
 }) {
@@ -58,7 +62,7 @@ function CharacterFacing({
 
   useFrame((_, delta) => {
     if (!facing.current) return
-    const target = (state === 'walking' ? (direction === 'left' ? -Math.PI / 2 : Math.PI / 2) : 0) + PREVIEW_YAW
+    const target = (sideways ? (direction === 'left' ? -Math.PI / 2 : Math.PI / 2) : 0) + PREVIEW_YAW
     const current = facing.current.rotation.y
     let deltaAngle = (target - current + Math.PI) % (Math.PI * 2) - Math.PI
     if (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2
@@ -75,8 +79,14 @@ function SceneContents({
   subtle,
   walkingDirection,
   avatarChoice,
+  season,
+  walk,
+  goingHome,
   onReady
 }: {
+  season: Season
+  walk: ActiveWalk | null
+  goingHome: boolean
   state: AvatarState
   modelSource: AppSettings['modelSource']
   subtle: boolean
@@ -90,9 +100,17 @@ function SceneContents({
       <Lights />
 
       <group position={[0, 0, 0]}>
-        <CharacterFacing state={state} direction={walkingDirection}>
+        <CharacterFacing sideways={state === 'walking' && walk !== null} direction={walkingDirection}>
           <Suspense fallback={<ProceduralHuman state={state} />}>
-            <Character state={state} modelSource={modelSource} avatarChoice={avatarChoice} onReady={onReady} />
+            <Character
+              state={state}
+              modelSource={modelSource}
+              avatarChoice={avatarChoice}
+              season={season}
+        walk={walk}
+        goingHome={goingHome}
+              onReady={onReady}
+            />
           </Suspense>
         </CharacterFacing>
       </group>
@@ -107,14 +125,20 @@ function SceneContents({
         color="#04120d"
       />
 
-      {/* A tiny studio built from lightformers: no network, no HDR download. */}
-      <Environment resolution={128} frames={1}>
-        <Lightformer form="rect" intensity={1.6} color="#ffffff" position={[0, 2.5, 2]} scale={[4, 3, 1]} />
-        <Lightformer form="rect" intensity={0.9} color="#9fd2ff" position={[-3, 1.2, 1]} scale={[3, 3, 1]} />
-        <Lightformer form="rect" intensity={0.7} color="#6ff0c4" position={[3, 1.6, -1]} scale={[2, 3, 1]} />
-        <Lightformer form="ring" intensity={1.1} color="#ffffff" position={[0, 1.5, -3]} scale={[3, 3, 1]} />
-      </Environment>
+      <Studio />
     </>
+  )
+}
+
+/** A tiny studio built from lightformers: no network, no HDR download. */
+export function Studio() {
+  return (
+    <Environment resolution={128} frames={1}>
+      <Lightformer form="rect" intensity={1.6} color="#ffffff" position={[0, 2.5, 2]} scale={[4, 3, 1]} />
+      <Lightformer form="rect" intensity={0.9} color="#9fd2ff" position={[-3, 1.2, 1]} scale={[3, 3, 1]} />
+      <Lightformer form="rect" intensity={0.7} color="#6ff0c4" position={[3, 1.6, -1]} scale={[2, 3, 1]} />
+      <Lightformer form="ring" intensity={1.1} color="#ffffff" position={[0, 1.5, -3]} scale={[3, 3, 1]} />
+    </Environment>
   )
 }
 
@@ -125,6 +149,12 @@ export interface AvatarStageProps {
   subtleMotion?: boolean
   walkingDirection?: 'left' | 'right'
   avatarChoice?: AppSettings['avatarChoice']
+  /** Dress for winter or a festival. */
+  season?: Season
+  /** Crossing the screen; without it, walking is marching on the spot. */
+  walk?: ActiveWalk | null
+  /** Off home with a laptop bag. */
+  goingHome?: boolean
   onReady?: () => void
   cursor?: RefObject<{ x: number; y: number } | null>
   onCursorOverAvatar?: (over: boolean) => void
@@ -136,6 +166,9 @@ export function AvatarStage({
   subtleMotion = true,
   walkingDirection = 'right',
   avatarChoice = 'girl',
+  season = PLAIN,
+  walk = null,
+  goingHome = false,
   onReady,
   cursor,
   onCursorOverAvatar
@@ -160,6 +193,9 @@ export function AvatarStage({
         subtle={subtleMotion}
         walkingDirection={walkingDirection}
         avatarChoice={avatarChoice}
+        season={season}
+        walk={walk}
+        goingHome={goingHome}
         onReady={onReady}
       />
       {cursor && onCursorOverAvatar && <SilhouetteProbe cursor={cursor} onChange={onCursorOverAvatar} />}

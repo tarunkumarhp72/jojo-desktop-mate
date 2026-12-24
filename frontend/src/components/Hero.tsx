@@ -9,7 +9,7 @@ import { ReminderCard } from './ReminderCard'
 const Companion = lazy(() => import('./Companion'))
 
 const DOWNLOAD = {
-  windows: { href: WINDOWS_URL, label: 'Download for Windows', note: '127 MB, Windows 10 or 11.', other: 'Using Ubuntu?' },
+  windows: { href: WINDOWS_URL, label: 'Download for Windows', note: '121 MB, Windows 10 or 11.', other: 'Using Ubuntu?' },
   ubuntu: { href: UBUNTU_URL, label: 'Download for Ubuntu', note: '115 MB, Ubuntu 22.04 or 24.04.', other: 'Using Windows?' },
   none: { href: '#install', label: 'Get jojo', note: 'For Windows 10 or 11 and Ubuntu.', other: 'See how to install' }
 }

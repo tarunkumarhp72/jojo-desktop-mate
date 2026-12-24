@@ -1,16 +1,16 @@
-import { Menu, Tray, app, nativeImage } from 'electron'
+import { BrowserWindow, Menu, Tray, app, nativeImage } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { AppSettings, AvatarState } from '@shared/types'
 import { applyLaunchAtLogin } from './autostart'
 import { getSettings, updateSettings } from './db'
 import { engine } from './reminders'
+import { downloadUpdate, installUpdate, updateState } from './updater'
 import {
   createSettingsWindow,
   getAvatarWindow,
   showAvatar,
   toggleAvatar,
-  trayIconPath,
-  createAvatarWindow
+  trayIconPath
 } from './windows'
 
 let tray: Tray | null = null
@@ -31,19 +31,37 @@ function pauseLabel(settings: AppSettings): string {
   return `Paused (${minutes} min left)`
 }
 
+function updateItems(): Electron.MenuItemConstructorOptions[] {
+  const update = updateState()
+  if (update.status === 'error' && update.version) {
+    return [{ label: `Try the update to version ${update.version} again`, click: () => downloadUpdate() }]
+  }
+  if (update.status === 'available') {
+    return [{ label: `Download version ${update.version}`, click: () => downloadUpdate() }]
+  }
+  if (update.status === 'downloading') {
+    return [{ label: `Downloading update… ${update.percent ?? 0}%`, enabled: false }]
+  }
+  if (update.status === 'ready') {
+    return [{ label: `Restart now to update to ${update.version}`, click: () => installUpdate() }]
+  }
+  return []
+}
+
+/** The tooltip; the menu is made fresh each time it opens. */
 export function refreshTray(): void {
-  if (!tray) return
+  const settings = getSettings()
+  tray?.setToolTip(settings.pausedUntil ? 'jojo (paused)' : `jojo — ${settings.companionName}`)
+}
+
+function buildMenu(): Menu {
   const settings = getSettings()
   const avatar = getAvatarWindow()
 
-  const menu = Menu.buildFromTemplate([
+  return Menu.buildFromTemplate([
     {
       label: avatar?.isVisible() ? 'Hide jojo' : 'Show jojo',
-      click: () => {
-        if (!getAvatarWindow()) createAvatarWindow()
-        else toggleAvatar()
-        refreshTray()
-      }
+      click: () => toggleAvatar()
     },
     { type: 'separator' },
     {
@@ -61,35 +79,14 @@ export function refreshTray(): void {
       ]
     },
     {
-      label: 'Click-through mode',
-      type: 'checkbox',
-      checked: settings.clickThrough,
-      click: (item) => {
-        updateSettings({ clickThrough: item.checked })
-        getAvatarWindow()?.webContents.send(IPC.settingsChanged, getSettings())
-        refreshTray()
-      }
-    },
-    {
-      label: 'Always on top',
-      type: 'checkbox',
-      checked: settings.alwaysOnTop,
-      click: (item) => {
-        updateSettings({ alwaysOnTop: item.checked })
-        const win = getAvatarWindow()
-        win?.setAlwaysOnTop(item.checked, 'screen-saver')
-        win?.webContents.send(IPC.settingsChanged, getSettings())
-        refreshTray()
-      }
-    },
-    { type: 'separator' },
-    {
       label: 'Play an animation',
       submenu: PREVIEW_ANIMATIONS.map((entry) => ({
         label: entry.label,
         click: () => {
+          // Puts the avatar away again if it was not on screen before.
+          const autoHide = !getAvatarWindow()?.isVisible()
           showAvatar()
-          getAvatarWindow()?.webContents.send(IPC.avatarPlay, { state: entry.state })
+          getAvatarWindow()?.webContents.send(IPC.avatarPlay, { state: entry.state, autoHide })
         }
       }))
     },
@@ -100,30 +97,22 @@ export function refreshTray(): void {
       click: (item) => {
         updateSettings({ launchAtLogin: item.checked })
         applyLaunchAtLogin(item.checked)
-        getAvatarWindow()?.webContents.send(IPC.settingsChanged, getSettings())
-        refreshTray()
+        for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.settingsChanged, getSettings())
       }
     },
     { type: 'separator' },
+    ...updateItems(),
     { label: 'Settings…', click: () => createSettingsWindow() },
     { label: 'Quit jojo', click: () => app.quit() }
   ])
-
-  tray.setContextMenu(menu)
-  tray.setToolTip(
-    settings.pausedUntil ? 'jojo (paused)' : `jojo — ${settings.companionName}`
-  )
 }
 
 export function createTray(): Tray {
   const iconPath = trayIconPath()
   const image = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty()
   tray = new Tray(image.isEmpty() ? nativeImage.createFromPath(process.execPath) : image)
-  tray.on('click', () => {
-    if (!getAvatarWindow()) createAvatarWindow()
-    else toggleAvatar()
-    refreshTray()
-  })
+  tray.on('click', () => toggleAvatar())
+  tray.on('right-click', () => tray?.popUpContextMenu(buildMenu()))
   refreshTray()
   return tray
 }

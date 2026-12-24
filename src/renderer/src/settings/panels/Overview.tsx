@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import { getAvatarDefinition } from '@shared/avatars'
-import type { AppSettings, AvatarState, DailyPoint, ReminderId } from '@shared/types'
+import type { AppSettings, AvatarState, DailyPoint, ReminderId, Season, WeatherState } from '@shared/types'
+import { bridge } from '../../lib/bridge'
 import { Button, Card, Icon, type IconName } from '../ui'
 import type { DeskData } from '../useDeskData'
+import { DAY_LENGTH, DayTypeSelect } from '../DayType'
+import { FestivalCard } from '../Festival'
+import { WeatherBlock } from '../Weather'
+import { SnowmanCard } from '../SnowmanCard'
 
 const ANIMATIONS: { state: AvatarState; label: string; icon: IconName }[] = [
   { state: 'idle', label: 'Idle', icon: 'person' },
@@ -69,7 +74,11 @@ function ProfilePhoto({
           src={src!}
           alt={alt}
           onLoad={() => setImgState('loaded')}
-          onError={() => setImgState('error')}
+          onError={() => {
+            setImgState('error')
+            // The 3T photo link expires; jojo fetches a fresh one and the photo comes back.
+            bridge.shift.photoFailed()
+          }}
           className={`h-full w-full object-cover transition-opacity duration-300 ${
             imgState === 'loaded' ? 'opacity-100' : 'opacity-0'
           }`}
@@ -172,24 +181,32 @@ function ShiftCountdownCard({
     </Button>
   )
 
+  const shiftLength = DAY_LENGTH[shift.dayType ?? 'full']
+  const controls = (
+    <div className="flex shrink-0 items-center gap-2">
+      <DayTypeSelect data={data} />
+      {action}
+    </div>
+  )
+
   if (!punchInAt || !shiftEndAt) {
     return (
       <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div>
             <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift countdown</p>
             <p className="mt-1 font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
               {manual ? 'Waiting for first login' : shift.error ? 'Sync unavailable' : 'Waiting for punch-in'}
             </p>
           </div>
-          {action}
+          {controls}
         </div>
         <p className="mt-2 text-[length:var(--fs-hint)] text-sand-500">
           {manual
-            ? 'Your 9h 30m shift starts at your first login today.'
+            ? `Your ${shiftLength} shift starts at your first login today.`
             : shift.error
               ? shift.error
-              : `No punch-in yet for ${shift.date}. Starts 9h 30m window on first punch.`}
+              : `No punch-in yet for ${shift.date}. Starts the ${shiftLength} window on first punch.`}
         </p>
       </Card>
     )
@@ -199,26 +216,28 @@ function ShiftCountdownCard({
 
   return (
     <Card className="flex flex-col justify-between px-5 py-4 lg:col-span-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">Shift remaining</p>
-            <span
-              className="rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
-              style={
-                ended
-                  ? { backgroundColor: '#f59e0b22', color: '#d97706' }
-                  : { backgroundColor: '#34d39922', color: '#10b981' }
-              }
-            >
-              {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
-            </span>
-          </div>
-          <p className="mt-1 font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
-            {formatHms(remainingMs)}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex items-center gap-2">
+          <p className="whitespace-nowrap text-[length:var(--fs-micro)] font-medium uppercase tracking-wider text-sand-500">
+            Shift remaining
           </p>
+          <span
+            className="whitespace-nowrap rounded-full px-2 py-0.5 text-[length:var(--fs-micro)] font-semibold"
+            style={
+              ended
+                ? { backgroundColor: '#f59e0b22', color: '#d97706' }
+                : { backgroundColor: '#34d39922', color: '#10b981' }
+            }
+          >
+            {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
+          </span>
         </div>
-        {action}
+        {controls}
+      </div>
+      <div className="mt-2">
+        <p className="font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
+          {formatHms(remainingMs)}
+        </p>
       </div>
 
       <div className="mt-3">
@@ -618,11 +637,15 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
 export function Overview({
   data,
   settings,
+  season,
+  weather,
   onOpenGeneral,
   onOpenLink3t
 }: {
   data: DeskData
   settings: AppSettings
+  season: Season
+  weather: WeatherState
   notify: (message: string) => void
   onOpenGeneral: () => void
   onOpenLink3t: () => void
@@ -700,6 +723,8 @@ export function Overview({
     <>
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
         <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 lg:col-span-7">
+          {/* With the weather on, the buttons sit under the name and the sky takes the other half. */}
+          <div className={weather.status === 'off' ? 'contents' : 'min-w-0 space-y-3'}>
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <ProfilePhoto
               src={shift?.connected ? shift.profileImage : null}
@@ -734,7 +759,7 @@ export function Overview({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => data.play('waving', 'Hello again. How is your posture right now?')}>
+            <Button variant="ghost" size="sm" onClick={() => data.play('waving', 'Hello! How are you?')}>
               Say hello
             </Button>
             {paused ? (
@@ -752,10 +777,18 @@ export function Overview({
               </>
             )}
           </div>
+          </div>
+          <WeatherBlock state={weather} />
         </Card>
 
         <ShiftCountdownCard data={data} onOpenGeneral={onOpenGeneral} onOpenLink3t={onOpenLink3t} />
       </div>
+
+      {season.festival === 'christmas' || (season.winter && !season.festival) ? (
+        <SnowmanCard breaks={today.completed} festive={season.festival === 'christmas'} />
+      ) : (
+        <FestivalCard look={season.festival ?? season.name} title={season.title} breaks={today.completed} weather={weather.weather} />
+      )}
 
       <div className="mt-4 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {kpis.map((kpi) => (
@@ -824,17 +857,8 @@ export function Overview({
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
-                    <span className="flex shrink-0 items-center gap-2.5">
-                      <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
-                        {paused ? 'paused' : mins !== null ? `in ${mins}m` : `every ${item.intervalMinutes}m`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => data.play(item.animation)}
-                        className="pm-focus rounded bg-white/[0.05] px-2 py-0.5 text-[length:var(--fs-micro)] font-medium text-sand-300 ring-1 ring-inset ring-white/10 transition hover:bg-white/10 hover:text-sand-100"
-                      >
-                        Test
-                      </button>
+                    <span className="shrink-0 text-[length:var(--fs-micro)] tabular-nums text-sand-500">
+                      {paused ? 'paused' : mins !== null ? `in ${mins}m` : `every ${item.intervalMinutes}m`}
                     </span>
                   </li>
                 )

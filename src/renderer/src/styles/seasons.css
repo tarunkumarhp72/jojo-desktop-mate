@@ -1,0 +1,613 @@
+/* The seasons, Diwali and Holi. festivals.css draws the cards, the sidebar and the dialog from these colours. */
+
+html[data-season='winter'] {
+  --pm-accent: #3472b6;
+  --pm-accent-deep: #2b619c;
+  --pm-accent-soft: #c4def8;
+  --pm-tint: #0b1118;
+  --pm-side: linear-gradient(#24476f, #12273f);
+  --pm-side-mark: #bfe0ff;
+  --pm-side-muted: #a9c3dd;
+  --pm-scene: linear-gradient(#16335a, #4a78a8);
+  --pm-festival-ink: #cfe8ff;
+  --fest-warm: 30 58 92;
+  --fest-cool: 44 50 92;
+  --fest-glow: 60 84 110;
+  --fest-sky: linear-gradient(#0a121c, #101d2c 55%, #1a2c40);
+  --fest-far: #182a3e;
+  --fest-near: #22394f;
+  --fest-drift-a: #a9c8e6;
+  --fest-drift-b: #d5e6f6;
+  --fest-card-a: 16 26 38;
+  --fest-card-b: 21 34 49;
+}
+html[data-season='winter'][data-theme='light'] {
+  --pm-accent: #245f9c;
+  --pm-accent-deep: #1c4d80;
+  --pm-accent-soft: #1c4d80;
+  --pm-tint: #eef3f8;
+  --fest-warm: 208 228 249;
+  --fest-cool: 222 226 249;
+  --fest-glow: 255 255 255;
+  --fest-sky: linear-gradient(#dce9f5, #eef4f9 50%, #f6f4f1);
+  --fest-far: #c9dbec;
+  --fest-near: #e6f0f8;
+  --fest-drift-a: #b4cde4;
+  --fest-drift-b: #c6daec;
+}
+html[data-season='spring'] {
+  --pm-accent: #38823a;
+  --pm-accent-deep: #2d6c2f;
+  --pm-accent-soft: #c6ecc0;
+  --pm-tint: #0b120b;
+  --pm-side: linear-gradient(#2c6a3a, #173f24);
+  --pm-side-mark: #ffd94d;
+  --pm-side-muted: #b2d6b4;
+  --pm-scene: linear-gradient(90deg, #2c7a56, #4fa3a0 60%, #8ccbd6);
+  --pm-festival-ink: #fff1a8;
+  --fest-warm: 98 84 20;
+  --fest-cool: 34 82 38;
+  --fest-glow: 100 42 66;
+  --fest-sky: linear-gradient(#0a140d, #10201a 55%, #1c3220);
+  --fest-far: #1c3a22;
+  --fest-near: #4a4818;
+  --fest-drift-a: #f4a6c4;
+  --fest-drift-b: #f7d04a;
+  --fest-card-a: 16 28 20;
+  --fest-card-b: 21 38 26;
+}
+html[data-season='spring'][data-theme='light'] {
+  --pm-accent: #2f7330;
+  --pm-accent-deep: #255e27;
+  --pm-accent-soft: #255e27;
+  --pm-tint: #f3f8ee;
+  --fest-warm: 255 238 160;
+  --fest-cool: 203 237 196;
+  --fest-glow: 255 212 229;
+  --fest-sky: linear-gradient(#d6eefb, #f2f9ee 55%, #fff6d2);
+  --fest-far: #c4e0ae;
+  --fest-near: #f0dc7c;
+  --fest-drift-a: #f29fc0;
+  --fest-drift-b: #f3c838;
+}
+html[data-season='summer'] {
+  --pm-accent: #b15c09;
+  --pm-accent-deep: #9c5106;
+  --pm-accent-soft: #ffd9a6;
+  --pm-tint: #14100a;
+  --pm-side: linear-gradient(#b4540f, #6e2f08);
+  --pm-side-mark: #ffe07a;
+  --pm-side-muted: #f0c9a4;
+  --pm-scene: linear-gradient(90deg, #b0500d, #e58b2c 55%, #f6c75e);
+  --pm-festival-ink: #fff0b8;
+  --fest-warm: 116 74 16;
+  --fest-cool: 110 48 20;
+  --fest-glow: 112 92 30;
+  --fest-sky: linear-gradient(#171007, #241808 55%, #3a260e);
+  --fest-far: #3a2810;
+  --fest-near: #523a16;
+  --fest-drift-a: #f2b84b;
+  --fest-drift-b: #f7d58a;
+  --fest-card-a: 34 25 14;
+  --fest-card-b: 46 33 17;
+}
+html[data-season='summer'][data-theme='light'] {
+  --pm-accent: #ad5505;
+  --pm-accent-deep: #8f4604;
+  --pm-accent-soft: #8f4604;
+  --pm-tint: #fdf6ea;
+  --fest-warm: 255 230 160;
+  --fest-cool: 255 211 178;
+  --fest-glow: 255 243 196;
+  --fest-sky: linear-gradient(#ffe7b0, #fff5da 50%, #ffe5c0);
+  --fest-far: #f0d49e;
+  --fest-near: #dfbd80;
+  --fest-drift-a: #f2b84b;
+  --fest-drift-b: #f7d58a;
+}
+html[data-season='monsoon'] {
+  --pm-accent: #207a6d;
+  --pm-accent-deep: #19665b;
+  --pm-accent-soft: #b4ebdf;
+  --pm-tint: #0a1112;
+  --pm-side: linear-gradient(#1f4f5c, #0e2a33);
+  --pm-side-mark: #7fe0c4;
+  --pm-side-muted: #a5c7cb;
+  --pm-scene: linear-gradient(90deg, #23414f, #3f6b78 60%, #6f9da3);
+  --pm-festival-ink: #b9f3df;
+  --fest-warm: 26 62 78;
+  --fest-cool: 20 74 58;
+  --fest-glow: 44 54 80;
+  --fest-sky: linear-gradient(#0a1216, #101f25 55%, #16302e);
+  --fest-far: #163530;
+  --fest-near: #1e4a3c;
+  --fest-drift-a: #7fb8d8;
+  --fest-drift-b: #a5d0e6;
+  --fest-card-a: 15 27 31;
+  --fest-card-b: 20 37 41;
+}
+html[data-season='monsoon'][data-theme='light'] {
+  --pm-accent: #136457;
+  --pm-accent-deep: #0f5248;
+  --pm-accent-soft: #0f5248;
+  --pm-tint: #ecf3f2;
+  --fest-warm: 196 222 231;
+  --fest-cool: 192 231 211;
+  --fest-glow: 222 228 244;
+  --fest-sky: linear-gradient(#c6d8e1, #e1ecec 50%, #dbefe2);
+  --fest-far: #b1d2c1;
+  --fest-near: #8cbea3;
+  --fest-drift-a: #6d9fbd;
+  --fest-drift-b: #5b91b3;
+}
+html[data-season='autumn'] {
+  --pm-accent: #b85620;
+  --pm-accent-deep: #9c4617;
+  --pm-accent-soft: #ffd0ac;
+  --pm-tint: #130d09;
+  --pm-side: linear-gradient(#6b3a1c, #3a1c0c);
+  --pm-side-mark: #ffc36b;
+  --pm-side-muted: #dcbfa6;
+  --pm-scene: linear-gradient(90deg, #6d3718, #b56a2c 60%, #e0a452);
+  --pm-festival-ink: #ffe0a8;
+  --fest-warm: 110 62 22;
+  --fest-cool: 100 40 24;
+  --fest-glow: 106 82 30;
+  --fest-sky: linear-gradient(#120d09, #1f150e 55%, #342312);
+  --fest-far: #362414;
+  --fest-near: #4c331a;
+  --fest-drift-a: #d9782d;
+  --fest-drift-b: #e9b23c;
+  --fest-card-a: 31 22 16;
+  --fest-card-b: 42 30 20;
+}
+html[data-season='autumn'][data-theme='light'] {
+  --pm-accent: #97410f;
+  --pm-accent-deep: #7b340b;
+  --pm-accent-soft: #7b340b;
+  --pm-tint: #faf4ec;
+  --fest-warm: 255 222 180;
+  --fest-cool: 250 203 176;
+  --fest-glow: 255 238 196;
+  --fest-sky: linear-gradient(#d9eaf5, #fbf3e6 50%, #fbe1c2);
+  --fest-far: #ecca96;
+  --fest-near: #dca969;
+  --fest-drift-a: #d9782d;
+  --fest-drift-b: #e9b23c;
+}
+html[data-season='diwali'] {
+  --pm-accent: #9a45c4;
+  --pm-accent-deep: #8337aa;
+  --pm-accent-soft: #ecc8ff;
+  --pm-tint: #110a16;
+  --pm-side: linear-gradient(#4a1a63, #260a38);
+  --pm-side-mark: #ffc94d;
+  --pm-side-muted: #d0b0e0;
+  --pm-scene: linear-gradient(90deg, #2a0c40, #6a2358 65%, #8f3350);
+  --pm-festival-ink: #ffd166;
+  --fest-warm: 110 74 18;
+  --fest-cool: 70 30 100;
+  --fest-glow: 110 34 50;
+  --fest-sky: linear-gradient(#0e0716, #1a0d28 55%, #34163a);
+  --fest-far: #2c1440;
+  --fest-near: #3c1c50;
+  --fest-drift-a: #f0b429;
+  --fest-drift-b: #e2761b;
+  --fest-card-a: 30 18 42;
+  --fest-card-b: 41 25 56;
+}
+html[data-season='diwali'][data-theme='light'] {
+  --pm-accent: #6a2390;
+  --pm-accent-deep: #561b76;
+  --pm-accent-soft: #561b76;
+  --pm-tint: #faf3fb;
+  --fest-warm: 255 224 160;
+  --fest-cool: 234 208 250;
+  --fest-glow: 255 204 188;
+  --fest-sky: linear-gradient(#f5e2fa, #fdf2ea 50%, #ffe4b8);
+  --fest-far: #e4c8ed;
+  --fest-near: #d2a6e0;
+  --fest-drift-a: #f0b429;
+  --fest-drift-b: #e2761b;
+}
+html[data-season='holi'] {
+  --pm-accent: #d0387f;
+  --pm-accent-deep: #b32c6b;
+  --pm-accent-soft: #ffc4de;
+  --pm-tint: #140a12;
+  --pm-side: linear-gradient(#7a1f7e, #3a1460);
+  --pm-side-mark: #ffe14d;
+  --pm-side-muted: #dcb8e6;
+  --pm-scene: linear-gradient(90deg, #7a1f7e, #a3296f 45%, #2f6fc0);
+  --pm-festival-ink: #fff1a0;
+  --fest-warm: 110 28 72;
+  --fest-cool: 20 70 110;
+  --fest-glow: 96 82 16;
+  --fest-sky: linear-gradient(#150a18, #201028 50%, #122a2a);
+  --fest-far: #3a1a3c;
+  --fest-near: #2c2250;
+  --fest-drift-a: #ec3f8c;
+  --fest-drift-b: #2a9df0;
+  --fest-card-a: 34 19 38;
+  --fest-card-b: 45 26 50;
+}
+html[data-season='holi'][data-theme='light'] {
+  --pm-accent: #b81c64;
+  --pm-accent-deep: #981552;
+  --pm-accent-soft: #981552;
+  --pm-tint: #fcf3f8;
+  --fest-warm: 255 200 223;
+  --fest-cool: 194 227 255;
+  --fest-glow: 255 243 160;
+  --fest-sky: linear-gradient(#ffdfed, #f3effd 50%, #dff5e4);
+  --fest-far: #f3c4dc;
+  --fest-near: #c6b0ec;
+  --fest-drift-a: #ec3f8c;
+  --fest-drift-b: #2a9df0;
+}
+
+/* Small grey text has to stay readable on tinted cards. */
+html[data-festive] {
+  --color-sand-500: #b4b4be;
+}
+html[data-festive][data-theme='light'] {
+  --color-sand-500: #565661;
+}
+/* The wide banner is the brightest thing on a dark page; take it down a little. */
+html[data-theme='dark'] main .pm-festival-scene {
+  filter: brightness(0.82);
+}
+
+html[data-theme] :is(.pm-backdrop, .pm-sidebar-snow, .pm-dialog-scene) .pm-fall {
+  --leaf-far: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='480'%3E%3Cpath transform='translate(247 459) rotate(143) scale(0.68)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(254 247) rotate(130) scale(0.68)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(113 110) rotate(131) scale(0.58)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(330 422) rotate(47) scale(0.49)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(171 88) rotate(23) scale(0.6)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(340 37) rotate(152) scale(0.71)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(247 350) rotate(157) scale(0.63)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(335 23) rotate(135) scale(0.48)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(34 113) rotate(61) scale(0.61)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(253 183) rotate(112) scale(0.61)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(116 281) rotate(59) scale(0.62)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(271 18) rotate(169) scale(0.49)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(158 224) rotate(141) scale(0.71)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3C/svg%3E");
+  --leaf-near: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='600'%3E%3Cpath transform='translate(446 101) rotate(65) scale(0.88)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(133 541) rotate(73) scale(0.76)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(304 126) rotate(102) scale(0.79)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(164 411) rotate(17) scale(1.13)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(449 16) rotate(54) scale(0.83)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(482 69) rotate(120) scale(0.9)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(378 422) rotate(107) scale(0.78)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(338 219) rotate(172) scale(0.86)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3Cpath transform='translate(60 334) rotate(85) scale(0.76)' d='M0-9Q7-2 0 9-7-2 0-9Z'/%3E%3C/svg%3E");
+}
+html:is([data-season='spring'], [data-season='autumn']) .pm-fall-far {
+  mask: var(--leaf-far);
+}
+html:is([data-season='spring'], [data-season='autumn']) .pm-fall-near {
+  mask: var(--leaf-near);
+}
+.pm-rain {
+  position: absolute;
+  inset: -480px -20px 0 0;
+  background: var(--fest-drift-a, #7fb8d8);
+  opacity: 0.55;
+}
+.pm-rain-far {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='480'%3E%3Cg stroke='%23000' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M217 392l-1.9 12'/%3E%3Cpath d='M76 130l-2.7 17'/%3E%3Cpath d='M59 9l-1.9 12'/%3E%3Cpath d='M246 412l-2.4 15'/%3E%3Cpath d='M98 353l-2.6 16'/%3E%3Cpath d='M104 233l-2.6 16'/%3E%3Cpath d='M105 378l-2.9 18'/%3E%3Cpath d='M75 218l-2.7 17'/%3E%3Cpath d='M204 63l-2.4 15'/%3E%3Cpath d='M223 112l-1.9 12'/%3E%3Cpath d='M146 446l-2.9 18'/%3E%3Cpath d='M311 159l-1.9 12'/%3E%3Cpath d='M115 99l-2.4 15'/%3E%3Cpath d='M316 332l-2.6 16'/%3E%3Cpath d='M59 25l-2.1 13'/%3E%3Cpath d='M117 230l-2.2 14'/%3E%3Cpath d='M12 399l-2.6 16'/%3E%3Cpath d='M176 429l-2.2 14'/%3E%3Cpath d='M205 41l-1.9 12'/%3E%3Cpath d='M54 110l-2.6 16'/%3E%3Cpath d='M132 11l-2.6 16'/%3E%3Cpath d='M196 194l-2.6 16'/%3E%3Cpath d='M240 69l-2.6 16'/%3E%3Cpath d='M255 430l-2.6 16'/%3E%3Cpath d='M77 447l-2.4 15'/%3E%3Cpath d='M101 325l-2.1 13'/%3E%3Cpath d='M167 120l-2.9 18'/%3E%3Cpath d='M135 375l-2.1 13'/%3E%3Cpath d='M89 382l-2.7 17'/%3E%3Cpath d='M291 104l-2.7 17'/%3E%3Cpath d='M206 251l-2.6 16'/%3E%3Cpath d='M48 219l-1.9 12'/%3E%3Cpath d='M61 59l-1.9 12'/%3E%3Cpath d='M270 134l-2.1 13'/%3E%3C/g%3E%3C/svg%3E");
+  animation: pm-rain 1.15s linear infinite;
+}
+.pm-rain-near {
+  background: var(--fest-drift-b, #a5d0e6);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='480'%3E%3Cg stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M386 364l-4.2 26'/%3E%3Cpath d='M139 219l-4.6 29'/%3E%3Cpath d='M259 154l-4.5 28'/%3E%3Cpath d='M97 372l-3.4 21'/%3E%3Cpath d='M72 120l-4.3 27'/%3E%3Cpath d='M294 338l-4.6 29'/%3E%3Cpath d='M322 41l-3.8 24'/%3E%3Cpath d='M116 108l-3.2 20'/%3E%3Cpath d='M43 141l-4.2 26'/%3E%3Cpath d='M236 131l-3.2 20'/%3E%3Cpath d='M31 94l-3.8 24'/%3E%3Cpath d='M196 275l-4.6 29'/%3E%3Cpath d='M75 51l-4.0 25'/%3E%3Cpath d='M78 234l-4.0 25'/%3E%3Cpath d='M344 379l-4.5 28'/%3E%3Cpath d='M307 75l-4.6 29'/%3E%3Cpath d='M25 13l-4.3 27'/%3E%3Cpath d='M191 362l-3.8 24'/%3E%3Cpath d='M25 14l-4.6 29'/%3E%3Cpath d='M333 42l-4.3 27'/%3E%3C/g%3E%3C/svg%3E");
+  animation: pm-rain 0.8s linear infinite;
+}
+/* Each tile moves by its own height, so the rain never jumps. */
+@keyframes pm-rain {
+  to {
+    transform: translateY(480px);
+  }
+}
+html[data-festive] .pm-sidebar-snow .pm-rain {
+  background: #ffffff;
+}
+
+/* A strike: the bolt, a flicker, and gone. Two pulses only, and never the whole page. */
+.pm-storm-light {
+  overflow: visible;
+  pointer-events: none;
+}
+.pm-strike {
+  opacity: 0;
+  animation: pm-strike 0.85s linear;
+}
+@keyframes pm-strike {
+  0% {
+    opacity: 0;
+  }
+  5%,
+  16% {
+    opacity: 1;
+  }
+  26% {
+    opacity: 0.25;
+  }
+  36%,
+  46% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+html[data-theme='light'] .pm-stormy {
+  background:
+    radial-gradient(85% 95% at 88% 0%, #64798a, transparent 72%),
+    linear-gradient(#b7c6cf, #d5e0e3 55%, #dbeae1) !important;
+}
+.pm-stormy .pm-cloud-wet {
+  color: #6f8494;
+}
+
+.pm-fog {
+  position: absolute;
+  left: -30%;
+  width: 160%;
+  height: 34%;
+  background: radial-gradient(50% 50% at 30% 50%, var(--pm-fog), transparent), radial-gradient(45% 45% at 72% 52%, var(--pm-fog), transparent);
+  animation: pm-fog 34s ease-in-out infinite alternate;
+}
+.pm-fog-late {
+  animation-duration: 46s;
+  animation-direction: alternate-reverse;
+}
+html {
+  --pm-fog: rgb(200 214 230 / 0.13);
+}
+html[data-theme='light'] {
+  --pm-fog: rgb(255 255 255 / 0.85);
+}
+@keyframes pm-fog {
+  to {
+    transform: translateX(16%);
+  }
+}
+.pm-sky-light {
+  position: absolute;
+  top: -46px;
+  right: -1%;
+  width: 330px;
+  overflow: visible;
+}
+.pm-sky-moon {
+  top: -34px;
+  right: 1%;
+  width: 290px;
+}
+.pm-sun-turn {
+  transform-origin: 0 0;
+  animation: pm-turn 90s linear infinite;
+}
+.pm-sun-back {
+  animation-duration: 130s;
+  animation-direction: reverse;
+}
+.pm-sun-breath {
+  transform-origin: 0 0;
+  animation: pm-sun-breath 6s ease-in-out infinite alternate;
+}
+@keyframes pm-sun-breath {
+  from {
+    transform: scale(0.94);
+    opacity: 0.85;
+  }
+}
+@keyframes pm-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pm-cloud-wet {
+  color: #9fb4c2;
+}
+html[data-theme='light'] .pm-wet {
+  background: linear-gradient(#bccfd9, #dde8ea 50%, #dcebe2) !important;
+}
+html[data-theme='light'] .pm-night {
+  background: linear-gradient(#cdd5f1, #e6e9f7 55%, #eceaf0) !important;
+}
+.pm-lanterns {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 130px;
+  opacity: 0.75;
+}
+.pm-butterflies {
+  position: absolute;
+  top: 24px;
+  right: 9%;
+  width: 380px;
+  opacity: 0.85;
+  animation: pm-wander 14s ease-in-out infinite alternate;
+}
+@keyframes pm-wander {
+  50% {
+    transform: translate(-60px, 26px);
+  }
+  to {
+    transform: translate(40px, -4px);
+  }
+}
+.pm-flutter {
+  animation: pm-flutter 0.5s ease-in-out infinite alternate;
+}
+@keyframes pm-flutter {
+  to {
+    transform: scaleX(0.45);
+  }
+}
+.pm-hang {
+  transform-origin: 0 -40px;
+  animation: pm-hang 3s ease-in-out infinite alternate;
+}
+@keyframes pm-hang {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+.pm-puff {
+  animation: pm-puff 4s ease-out infinite;
+}
+@keyframes pm-puff {
+  from {
+    transform: scale(0.6);
+    opacity: 0.75;
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.2);
+    opacity: 0.75;
+  }
+}
+.pm-drop {
+  animation: pm-drop 0.9s linear infinite;
+}
+@keyframes pm-drop {
+  from {
+    transform: translate(3px, -8px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-9px, 34px);
+    opacity: 0;
+  }
+}
+html[data-resting]
+  :is(.pm-rain, .pm-fog, .pm-sun-turn, .pm-sun-breath, .pm-butterflies, .pm-flutter, .pm-hang, .pm-puff, .pm-drop) {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-rain,
+  .pm-fog,
+  .pm-sun-turn,
+  .pm-sun-breath,
+  .pm-butterflies,
+  .pm-flutter,
+  .pm-hang,
+  .pm-puff,
+  .pm-drop {
+    animation: none;
+  }
+}
+
+/* ---- Night ---- */
+.pm-by-night,
+[data-night] .pm-by-day {
+  display: none;
+}
+[data-night] .pm-by-night {
+  display: inline;
+}
+.pm-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: #8c9ad0;
+}
+html[data-night] .pm-stars {
+  fill: #ffffff;
+}
+.pm-star {
+  animation: pm-star 3.4s ease-in-out infinite;
+}
+.pm-star-1 {
+  animation-duration: 4.6s;
+  animation-delay: -1.7s;
+}
+.pm-star-2 {
+  animation-duration: 5.7s;
+  animation-delay: -3.1s;
+}
+@keyframes pm-star {
+  50% {
+    opacity: 0.25;
+  }
+}
+.pm-falling-star {
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: pm-falling-star 13s linear infinite 4s;
+}
+@keyframes pm-falling-star {
+  0% {
+    transform: translate(1010px, 20px);
+    opacity: 0;
+  }
+  1% {
+    opacity: 0.95;
+  }
+  6%,
+  100% {
+    transform: translate(1290px, -84px) scale(0.3);
+    opacity: 0;
+  }
+}
+html[data-night] {
+  --fest-far: #121a38;
+  --fest-near: #0d142c;
+  --fest-card-a: 16 21 42;
+  --fest-card-b: 23 30 58;
+  --pm-tint: #070b1a;
+}
+html[data-night] .pm-backdrop.pm-night {
+  background: linear-gradient(#050817, #0b1330 45%, #1a2550 82%, #2a3365) !important;
+}
+html[data-night] .pm-land-art {
+  opacity: 0.75;
+  filter: brightness(0.42) saturate(0.7);
+}
+html[data-night] .pm-backdrop .pm-cloud {
+  color: #5b688f;
+  opacity: 0.3;
+}
+/* The lamps are on in every window. */
+html[data-night] .pm-window,
+.tb-glass[data-night] .pm-window {
+  fill: #ffd36b;
+  opacity: 1;
+}
+[data-night] .pm-wall {
+  fill: #2b3157;
+}
+/* The walls are dark by themselves here, so the lit windows are left bright. */
+html[data-night][data-season='summer'] .pm-land-art {
+  opacity: 0.95;
+  filter: none;
+}
+html[data-night] .pm-sidebar {
+  background: linear-gradient(rgb(6 9 24 / 0.5), rgb(6 9 24 / 0.66)), var(--pm-side);
+}
+html[data-night] main .pm-festival-scene {
+  background: linear-gradient(90deg, #0a1026, #18214a 60%, #2b366c);
+  filter: none;
+}
+html[data-night] main .pm-festival-scene > svg {
+  filter: brightness(0.72);
+}
+.pm-window-flicker {
+  animation: pm-window-flicker 17s steps(1) infinite;
+}
+@keyframes pm-window-flicker {
+  62% {
+    fill: #1c2443;
+  }
+  84% {
+    fill: #ffc95c;
+  }
+}
+html[data-resting] :is(.pm-star, .pm-falling-star, .pm-window-flicker) {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-star,
+  .pm-window-flicker {
+    animation: none;
+  }
+  .pm-falling-star {
+    display: none;
+  }
+}

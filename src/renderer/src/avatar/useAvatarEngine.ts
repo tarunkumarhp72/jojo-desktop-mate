@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AppSettings, AvatarState, ReminderFire, ReminderId } from '@shared/types'
+import type { AppSettings, AvatarState, ReminderFire, ReminderId, WalkMotion } from '@shared/types'
 import { bridge } from '../lib/bridge'
 import { playChime } from '../lib/audio'
 import { hush, speak } from '../lib/speech'
@@ -11,25 +11,31 @@ interface ActiveReminder {
   remaining: number
 }
 
-const PRAISE: Record<ReminderId, string> = {
-  water: 'Hydration logged. Your kidneys say thanks.',
-  movement: 'Good. Now walk it off for a minute or two.',
-  walk: 'Enjoy the walk. I will guard the desk while you are gone.',
-  stretch: 'That is the spot. Roll the shoulders and breathe out.',
-  eyes: 'Distance focus done. Blink slowly a few times now.',
-  posture: 'Sit tall, shoulders back. You already look better.'
+/** How long a preview from Settings stays on screen: an animation, and one with a message. */
+const PREVIEW_MS = 4000
+const PREVIEW_MESSAGE_MS = 12_000
+/** The goodbye goes by itself after a while, and gets a last wave. */
+const SHIFT_END_MS = 25_000
+const GOODBYE_MS = 2200
+
+export const PRAISE: Record<ReminderId, string> = {
+  water: 'Nice, well hydrated.',
+  movement: 'Good. Move around a bit.',
+  walk: 'Enjoy the walk.',
+  stretch: 'Feels better, right?',
+  eyes: 'Good. Blink a few times.',
+  posture: 'Looking good.'
 }
 
-const SNOOZE_LINES = [
-  'No problem. I will nudge you again shortly.',
-  'Fair enough. Back to it, I will wait.',
-  'Got it. I will be here when you are ready.'
-]
-
 /** Reminders where the duration is the actual exercise, so we run a timer. */
-function isTimedExercise(fire: ReminderFire): boolean {
+export function isTimedExercise(fire: ReminderFire): boolean {
   if (fire.durationSeconds > 90) return false
   return fire.reminderId === 'eyes' || fire.reminderId === 'stretch' || fire.reminderId === 'movement' || fire.reminderId === 'posture'
+}
+
+/** A walk with the moment it began, on the clock of performance.now(). */
+export interface ActiveWalk extends WalkMotion {
+  startedAt: number
 }
 
 export interface AvatarEngine {
@@ -37,6 +43,14 @@ export interface AvatarEngine {
   state: AvatarState
   bubble: BubbleModel | null
   walkingDirection: 'left' | 'right'
+  /** Santa's sleigh is out instead of the avatar. */
+  santa: boolean
+  /** The walk across the screen that is under way. */
+  walk: ActiveWalk | null
+  /** The shift is over: the avatar has its laptop bag. */
+  goingHome: boolean
+  /** On the way in or out, not standing with a reminder. */
+  travelling: 'enter' | 'exit' | null
   activeId: ReminderId | null
   mode: 'hidden' | 'bubble' | 'plain'
   primary: () => void
@@ -50,6 +64,10 @@ export function useAvatarEngine(): AvatarEngine {
   const [state, setState] = useState<AvatarState>('idle')
   const [bubble, setBubble] = useState<BubbleModel | null>(null)
   const [walkingDirection, setWalkingDirection] = useState<'left' | 'right'>('right')
+  const [santa, setSanta] = useState(false)
+  const [travelling, setTravelling] = useState<'enter' | 'exit' | null>(null)
+  const [walk, setWalk] = useState<ActiveWalk | null>(null)
+  const [goingHome, setGoingHome] = useState(false)
   const [active, setActive] = useState<ActiveReminder | null>(null)
   const [mode, setMode] = useState<'hidden' | 'bubble' | 'plain'>('bubble')
 
@@ -82,6 +100,17 @@ export function useAvatarEngine(): AvatarEngine {
     setActive(next)
   }, [])
 
+  /** The animation preview from Settings that is playing, if any. */
+  const previewRef = useRef<{ autoHide: boolean } | null>(null)
+
+  const endPreview = useCallback(() => {
+    const preview = previewRef.current
+    previewRef.current = null
+    if (!preview) return
+    setState('idle')
+    if (preview.autoHide) bridge.app.hideAvatar()
+  }, [])
+
   useEffect(() => {
     void bridge.settings.get().then(syncSettings)
     const off = bridge.settings.onChange(syncSettings)
@@ -99,12 +128,24 @@ export function useAvatarEngine(): AvatarEngine {
     if (current) {
       void bridge.reminders.acknowledge({ reminderId: current.fire.reminderId, action: 'completed' })
     }
+    if (current?.fire.shiftEnd) {
+      hush()
+      setState('waving')
+      setBubble({ kind: 'note', tone: 'celebrate', message: current.fire.shiftEnd.goodbye })
+      later(() => bridge.avatar.leave(), GOODBYE_MS)
+      return
+    }
+    // A meeting is not a break: no praise, the user has somewhere to be.
+    if (current?.fire.event) {
+      hush()
+      void bridge.avatar.leave()
+      return
+    }
     setState('happy')
     setBubble({
       kind: 'note',
       tone: 'celebrate',
-      title: 'Done!',
-      message: current ? PRAISE[current.fire.reminderId] : 'Nicely done.'
+      message: (current && PRAISE[current.fire.reminderId]) || 'Nicely done.'
     })
     if (settingsRef.current?.soundEnabled) playChime('success')
     later(() => {
@@ -120,13 +161,12 @@ export function useAvatarEngine(): AvatarEngine {
     if (current) {
       void bridge.reminders.acknowledge({ reminderId: current.fire.reminderId, action: 'snoozed' })
     }
-    const minutes = settingsRef.current?.snoozeMinutes ?? 10
-    setState('thinking')
+    const minutes = current?.fire.shiftEnd ? 30 : (settingsRef.current?.snoozeMinutes ?? 10)
+    setState(current?.fire.shiftEnd ? 'happy' : 'thinking')
     setBubble({
       kind: 'note',
       tone: 'snooze',
-      title: 'Later then',
-      message: `${SNOOZE_LINES[Math.floor(Math.random() * SNOOZE_LINES.length)]} ${minutes} minutes.`
+      message: current?.fire.shiftEnd ? `OK, ${minutes} more minutes.` : `OK, in ${minutes} min.`
     })
     later(() => {
       void bridge.avatar.leave()
@@ -137,17 +177,23 @@ export function useAvatarEngine(): AvatarEngine {
     clearTimers()
     hush()
     const current = activeRef.current
+    if (!current && previewRef.current) {
+      setBubble(null)
+      endPreview()
+      return
+    }
     updateActive(null)
     if (current) {
       void bridge.reminders.acknowledge({ reminderId: current.fire.reminderId, action: 'dismissed' })
     }
     void bridge.avatar.leave()
-  }, [clearTimers, updateActive])
+  }, [clearTimers, updateActive, endPreview])
 
   const primary = useCallback(() => {
     const current = activeRef.current
     if (!current) {
       setBubble(null)
+      endPreview()
       return
     }
     if (current.phase === 'prompt' && isTimedExercise(current.fire)) {
@@ -156,22 +202,20 @@ export function useAvatarEngine(): AvatarEngine {
       return
     }
     complete()
-  }, [clearTimers, updateActive, complete])
+  }, [clearTimers, updateActive, complete, endPreview])
 
   const handleFire = useCallback(
     (fire: ReminderFire) => {
       clearTimers()
       hush()
+      previewRef.current = null
       const next: ActiveReminder = { fire, phase: 'prompt', remaining: fire.durationSeconds }
       updateActive(next)
       setState(fire.animation)
       setBubble({
         kind: 'reminder',
-        title: fire.reminderId === 'eyes' ? 'Eye break' : fire.reminderId === 'water' ? 'Water time' : 'Quick break',
-        meta: `Every ${fire.intervalMinutes} min - ${new Date(fire.firedAt).toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit'
-        })}`,
+        shiftEnd: Boolean(fire.shiftEnd),
+        event: fire.event && `${fire.event.label} · ${fire.event.when}`,
         message: fire.message,
         phase: 'prompt',
         total: Math.max(1, fire.durationSeconds),
@@ -189,7 +233,7 @@ export function useAvatarEngine(): AvatarEngine {
           updateActive(null)
           void bridge.avatar.leave()
         }
-      }, 75_000)
+      }, fire.shiftEnd ? SHIFT_END_MS : 75_000)
     },
     [clearTimers, updateActive, later]
   )
@@ -199,6 +243,10 @@ export function useAvatarEngine(): AvatarEngine {
 
     const offMotion = bridge.avatar.onMotion((payload) => {
       if (payload.direction) setWalkingDirection(payload.direction)
+      setSanta(Boolean(payload.santa))
+      setWalk(payload.walk ? { ...payload.walk, startedAt: performance.now() } : null)
+      setTravelling(payload.phase === 'enter' || payload.phase === 'exit' ? payload.phase : null)
+      if (payload.phase === 'enter' || payload.phase === 'hidden') setGoingHome(Boolean(payload.goingHome))
       if (payload.phase === 'enter') {
         setState('walking')
         setBubble(null)
@@ -214,15 +262,23 @@ export function useAvatarEngine(): AvatarEngine {
     })
 
     const offPlay = bridge.avatar.onPlay((payload) => {
+      // A reminder on screen is never cut short by a preview.
+      if (activeRef.current) return
       clearTimers()
+      // One preview right after another still ends with the avatar put away.
+      previewRef.current = { autoHide: Boolean(payload.autoHide) || Boolean(previewRef.current?.autoHide) }
       setState(payload.state)
       if (payload.message) {
-        setBubble({ kind: 'note', tone: 'greeting', title: 'Preview', message: payload.message })
+        setBubble({ kind: 'note', tone: 'greeting', message: payload.message })
       }
-      later(() => {
-        setBubble(null)
-        setState('idle')
-      }, 9000)
+      // A plain animation plays for a few seconds; a message waits a little longer for "Got it".
+      later(
+        () => {
+          setBubble(null)
+          endPreview()
+        },
+        payload.message ? PREVIEW_MESSAGE_MS : PREVIEW_MS
+      )
     })
 
     return () => {
@@ -230,7 +286,7 @@ export function useAvatarEngine(): AvatarEngine {
       offMotion()
       offPlay()
     }
-  }, [handleFire, clearTimers, later])
+  }, [handleFire, clearTimers, later, endPreview])
 
   // Ticking countdown for timed exercises.
   useEffect(() => {
@@ -261,6 +317,10 @@ export function useAvatarEngine(): AvatarEngine {
     state,
     bubble,
     walkingDirection,
+    santa,
+    walk,
+    goingHome,
+    travelling,
     activeId: active?.fire.reminderId ?? null,
     mode,
     primary,

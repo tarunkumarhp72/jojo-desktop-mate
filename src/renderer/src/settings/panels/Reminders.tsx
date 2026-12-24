@@ -288,9 +288,9 @@ export function Reminders({ data }: { data: DeskData }) {
                     </div>
                   </div>
 
-                  <div className="mt-3.5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                  <div className="mt-3.5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                     <div>
-                      <div className="mb-1.5 flex items-center justify-between">
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2">
                         <span className="text-[length:var(--fs-hint)] font-medium text-sand-500">
                           Every
                         </span>
@@ -300,7 +300,7 @@ export function Reminders({ data }: { data: DeskData }) {
                               key={preset.value}
                               type="button"
                               onClick={() => data.updateReminder(reminder.id, { intervalMinutes: preset.value })}
-                              className={`rounded px-1.5 py-0.5 text-[length:var(--fs-micro)] font-medium transition ${
+                              className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[length:var(--fs-micro)] font-medium transition ${
                                 reminder.intervalMinutes === preset.value
                                   ? 'bg-mint-400/15 text-mint-200'
                                   : 'text-sand-500 hover:text-sand-200'

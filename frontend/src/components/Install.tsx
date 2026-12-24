@@ -52,7 +52,7 @@ export function Install() {
       >
         {system === 'windows' ? (
           <>
-            <DownloadLink href={WINDOWS_URL} label="Download for Windows" detail="127 MB, Windows 10 or 11 (x64)" />
+            <DownloadLink href={WINDOWS_URL} label="Download for Windows" detail="121 MB, Windows 10 or 11 (x64)" />
             <ol className="list-decimal space-y-1.5 pl-5 text-[0.95rem] leading-snug marker:font-bold">
               <li>Open the installer and follow the steps.</li>
               <li>

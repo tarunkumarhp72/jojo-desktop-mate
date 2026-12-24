@@ -1,13 +1,17 @@
-import { app, BrowserWindow, nativeTheme, powerMonitor } from 'electron'
+import { app, BrowserWindow, nativeTheme, powerMonitor, shell } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { ensureAutoStart } from './autostart'
 import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { setScreenLocked } from './idle'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
-import { createAvatarWindow, createSettingsWindow, getAvatarWindow, showAvatar } from './windows'
+import { createAvatarWindow, createSettingsWindow, hideAvatar } from './windows'
+import { stopCalendar } from './calendar'
 import { engine } from './reminders'
 import { shiftService } from './shift'
+import { stopShiftEnd } from './shift-end'
+import { cancelGoogle } from './google'
+import { stopWeather } from './weather'
 
 const hiddenLaunch = process.argv.includes('--hidden')
 let screenSaverMonitor: ChildProcess | null = null
@@ -32,7 +36,8 @@ function startLinuxUnlockMonitor(): void {
           setScreenLocked(true)
         } else if (line.includes('ActiveChanged (false,)')) {
           setScreenLocked(false)
-          shiftService.syncNow()
+          // Electron does not send this on Linux; 3T, the weather and updates all wait for it.
+          powerMonitor.emit('unlock-screen')
         }
       }
     })
@@ -50,10 +55,22 @@ function startLinuxUnlockMonitor(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  // Opening jojo again (Start menu, desktop icon) brings up the dashboard.
   app.on('second-instance', () => {
-    const win = getAvatarWindow()
-    if (win) showAvatar()
-    else createAvatarWindow()
+    createSettingsWindow()
+  })
+
+  // jojo's windows only ever show its own pages. Links open in the browser (https only);
+  // nothing may turn a jojo window into a website or open new windows.
+  app.on('web-contents-created', (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https://')) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    contents.on('will-navigate', (event, url) => {
+      if (url !== contents.getURL()) event.preventDefault()
+    })
+    contents.on('will-attach-webview', (event) => event.preventDefault())
   })
 
   app.setName('jojo')
@@ -67,15 +84,12 @@ if (!app.requestSingleInstanceLock()) {
     createTray()
 
     createAvatarWindow()
+    // With the top bar, the avatar only appears when asked for from the tray.
+    if (getSettings().reminderStyle === 'topbar') hideAvatar()
     if (!hiddenLaunch) {
-      // First run (or first launch before 3T linking is decided) opens Settings automatically.
-      const settings = getSettings()
-      const seen = readRuntime('hasSeenSettings', false)
-      const needs3tPrompt = !settings.biometricPromptDismissed && !shiftService.status(settings).connected
-      if (!seen || needs3tPrompt) {
-        if (!seen) writeRuntime('hasSeenSettings', true)
-        createSettingsWindow()
-      }
+      // Started by the user rather than at sign-in: show the dashboard.
+      if (!readRuntime('hasSeenSettings', false)) writeRuntime('hasSeenSettings', true)
+      createSettingsWindow()
     }
 
     powerMonitor.on('resume', () => {
@@ -89,7 +103,7 @@ if (!app.requestSingleInstanceLock()) {
     startLinuxUnlockMonitor()
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createAvatarWindow()
+      if (BrowserWindow.getAllWindows().length === 0) createSettingsWindow()
     })
   })
 
@@ -104,6 +118,10 @@ if (!app.requestSingleInstanceLock()) {
     }
     shiftService.stop()
     engine.stop()
+    stopCalendar()
+    stopShiftEnd()
+    stopWeather()
+    cancelGoogle()
   })
 
   process.on('uncaughtException', (error) => {

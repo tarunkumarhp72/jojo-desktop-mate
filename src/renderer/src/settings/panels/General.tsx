@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import type { AppSettings, ShiftScheduleMode, ThemeMode } from '@shared/types'
+import type { AppSettings, ShiftScheduleMode, ThemeMode, UpdateState, WeatherState } from '@shared/types'
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
+import { DAY_LENGTH, DayChip, DayTypeSelect, dayKind, withHolidays } from '../DayType'
+import { useUpdate } from '../useUpdate'
+import { WeatherRows } from '../Weather'
 
 function formatShiftClock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -67,14 +70,33 @@ function ManualShiftRow({ data }: { data: DeskData }) {
   )
 }
 
+function updateLine(update: UpdateState): string {
+  switch (update.status) {
+    case 'none':
+      return 'You have the latest version.'
+    case 'available':
+      return `Version ${update.version} is available.`
+    case 'downloading':
+      return `Downloading version ${update.version}…`
+    case 'ready':
+      return `Version ${update.version} is ready. It installs when you close jojo or restart the PC.`
+    case 'error':
+      return `Couldn't check for updates. ${update.error ?? ''}`.trim()
+    default:
+      return ''
+  }
+}
+
 export function General({
   data,
-  settings
+  settings,
+  weather
 }: {
   data: DeskData
   settings: AppSettings
+  weather: WeatherState
 }) {
-  const [confirmClear, setConfirmClear] = useState(false)
+  const update = useUpdate()
   const [emailInput, setEmailInput] = useState(data.shift?.email || settings.biometricEmail || '')
   const [passwordInput, setPasswordInput] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
@@ -83,6 +105,7 @@ export function General({
 
   const shift = data.shift
   const shiftMode: ShiftScheduleMode = settings.shiftMode ?? 'manual'
+  const history = shift ? withHolidays(shift.monthlyShifts, shift.date) : []
 
   const handleLogin = async (event: FormEvent) => {
     event.preventDefault()
@@ -111,18 +134,39 @@ export function General({
     <>
       <PanelHeader
         title="General"
-        description="Theme, startup, working hours, sound and stored data. The app keeps running in the system tray."
+        description="Theme, startup, weather, working hours and sound. The app keeps running in the system tray."
       />
 
+      <Card className="mb-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">jojo</h2>
+            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
+              Version {data.version}
+              {updateLine(update) ? ` · ${updateLine(update)}` : ''}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {update.status !== 'unsupported' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={update.status === 'checking' || update.status === 'downloading'}
+                onClick={() => void bridge.updates.check()}
+              >
+                {update.status === 'checking' ? 'Checking…' : 'Check for updates'}
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
+
       <Card className="mb-4">
-        <Row
-          title="Theme"
-          hint={
-            bridge.app.platform === 'linux'
-              ? 'Follow your system appearance or choose White or Dark.'
-              : 'Follow your Windows appearance or choose White or Dark.'
-          }
-        >
+        <WeatherRows data={data} settings={settings} state={weather} />
+      </Card>
+
+      <Card className="mb-4">
+        <Row title="Theme" hint="Follow the system, or choose White or Dark. With the weather on, System also turns dark at night.">
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
               [
@@ -152,7 +196,7 @@ export function General({
       <Card className="mb-4">
         <Row
           title="Shift schedule"
-          hint="Auto-start reminders on today's first 3T biometric punch-in, or from your first login (Manual). Both run 9h 30m."
+          hint="Auto-start reminders on today's first 3T biometric punch-in, or from your first login (Manual). A full day runs 9h 30m."
         >
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
@@ -176,6 +220,15 @@ export function General({
               )
             })}
           </div>
+        </Row>
+
+        <div className="h-px bg-white/5" />
+
+        <Row
+          title="Today"
+          hint="Half day ends the shift after 4h 45m, short leave 2 hours early. Tomorrow starts as a full day again."
+        >
+          <DayTypeSelect data={data} />
         </Row>
 
         <div className="h-px bg-white/5" />
@@ -222,7 +275,7 @@ export function General({
                         </span>
                         <span className="text-sand-500">→</span>
                         <span className="text-sand-500">
-                          Shift end (+9h 30m):{' '}
+                          Shift end (+{DAY_LENGTH[shift.dayType ?? 'full']}):{' '}
                           <strong className="font-semibold text-sand-100">
                             {formatShiftClock(shift.shiftEndAt)}
                           </strong>
@@ -283,12 +336,12 @@ export function General({
                   </div>
                 ) : null}
 
-                {shift.monthlyShifts.length > 0 ? (
+                {history.length > 0 ? (
                   <div className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
                     <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2.5">
                       <p className="text-[length:var(--fs-hint)] font-medium text-sand-200">All shifts this month</p>
                       <span className="text-[length:var(--fs-micro)] tabular-nums text-sand-500">
-                        {shift.monthlyShifts.length} {shift.monthlyShifts.length === 1 ? 'day' : 'days'}
+                        {history.length} {history.length === 1 ? 'day' : 'days'}
                       </span>
                     </div>
                     <div className="hidden grid-cols-[1.2fr_0.9fr_0.9fr_1fr_0.75fr] items-center gap-x-3 border-b border-white/[0.07] bg-white/[0.03] px-3.5 py-2 text-[length:var(--fs-micro)] font-semibold uppercase tracking-wider text-sand-500 sm:grid">
@@ -299,7 +352,7 @@ export function General({
                       <span className="text-right">Duration</span>
                     </div>
                     <div className="max-h-[240px] divide-y divide-white/[0.06] overflow-y-auto">
-                      {shift.monthlyShifts.map((row) => {
+                      {history.map((row) => {
                         const isToday = row.date === shift.date
                         return (
                           <div
@@ -315,7 +368,9 @@ export function General({
                                 >
                                   Today
                                 </span>
-                              ) : null}
+                              ) : (
+                                <DayChip kind={dayKind(row)} />
+                              )}
                             </div>
                             <span className="tabular-nums text-sand-300">
                               <span className="text-sand-500 sm:hidden">In: </span>
@@ -391,14 +446,6 @@ export function General({
             onChange={(launchAtLogin) => void data.updateSettings({ launchAtLogin })}
           />
         </Row>
-        <div className="h-px bg-white/5" />
-        <Row title="Start minimised" hint="Keep the avatar hidden until the first reminder or a tray click.">
-          <Toggle
-            checked={settings.startMinimised}
-            label="Start minimised"
-            onChange={(startMinimised) => void data.updateSettings({ startMinimised })}
-          />
-        </Row>
       </Card>
 
       <Card className="mt-4">
@@ -410,7 +457,7 @@ export function General({
           />
         </Row>
         <div className="h-px bg-white/5" />
-        <Row title="Spoken reminders" hint="Read the message aloud with a Windows system voice.">
+        <Row title="Spoken reminders" hint="Read the message aloud with a system voice.">
           <Toggle
             checked={settings.voiceEnabled}
             label="Voice"
@@ -423,7 +470,7 @@ export function General({
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between gap-6">
             <div>
-              <p className="text-[length:var(--fs-title)] font-medium text-sand-100">“Remind me later” delay</p>
+              <p className="text-[length:var(--fs-title)] font-medium text-sand-100">“Later” delay</p>
               <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
                 How long to wait before the same reminder comes back.
               </p>
@@ -442,56 +489,6 @@ export function General({
             value={settings.snoozeMinutes}
             onChange={(snoozeMinutes) => void data.updateSettings({ snoozeMinutes })}
           />
-        </div>
-      </Card>
-
-      <Card className="mt-4 p-5">
-        <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Your data</h2>
-        <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
-          Everything stays on this machine in a single SQLite database.
-        </p>
-        <div className="mt-3 select-all break-all rounded-lg bg-white/[0.04] px-3 py-2 font-mono text-[length:var(--fs-micro)] text-sand-300 ring-1 ring-inset ring-white/10">
-          {data.dbPath || '—'}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          {confirmClear ? (
-            <>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  void data.clearHistory()
-                  setConfirmClear(false)
-                }}
-              >
-                Yes, clear history
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmClear(false)}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)}>
-              Clear reminder history
-            </Button>
-          )}
-        </div>
-      </Card>
-
-      <Card className="mt-4 p-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">jojo</h2>
-            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">Version {data.version}</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => bridge.app.reload()}>
-              Reload windows
-            </Button>
-            <Button variant="danger" size="sm" onClick={() => bridge.app.quit()}>
-              Quit jojo
-            </Button>
-          </div>
         </div>
       </Card>
     </>

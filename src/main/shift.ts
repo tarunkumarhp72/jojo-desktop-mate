@@ -1,12 +1,21 @@
 import { EventEmitter } from 'node:events'
 import { app, safeStorage } from 'electron'
-import type { AppSettings, DailyShiftRecord, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
+import type { AppSettings, DailyShiftRecord, DayType, ManualShift, ShiftPhase, ShiftPunch, ShiftStatus } from '@shared/types'
 import { getSettings, readRuntime, updateSettings, writeRuntime } from './db'
 import { isUserActive } from './idle'
-import { SHIFT_DURATION_MS, editManualShift, getManualShift, startManualShiftIfNeeded } from './manual-shift'
+import {
+  SHIFT_DURATION_MS,
+  editManualShift,
+  getDayType,
+  getManualShift,
+  setDayType,
+  shiftDurationMs,
+  startManualShiftIfNeeded
+} from './manual-shift'
 
 const API_BASE = 'https://3tapi.csgroupdevhub.com'
-const API_KEY = ''
+/** Put in at build time from .env.local (see electron.vite.config.ts); never stored in git. */
+const API_KEY = __JOJO_3T_API_KEY__
 const ORIGIN = 'https://3t.csgroupdevhub.com'
 const REFERER = 'https://3t.csgroupdevhub.com/'
 const USER_AGENT =
@@ -31,6 +40,7 @@ const REQUEST_TIMEOUT_MS = 30_000
 const IDLE_SECONDS = 600
 
 const RUNTIME_AUTH_KEY = 'shift.auth'
+const PHOTO_RETRY_MS = 10 * 60_000
 const RUNTIME_CACHE_KEY = 'shift.cache'
 
 interface StoredShiftAuth {
@@ -38,6 +48,8 @@ interface StoredShiftAuth {
   passwordEnc?: string
   passwordPlain?: string
   token?: string
+  /** The token, encrypted with the OS keyring; `token` is only kept in memory. */
+  tokenEnc?: string
   employeeName?: string
   employeeNumber?: string
   departmentId?: string
@@ -213,7 +225,7 @@ export function extractShiftHistory(
   return { todayPunches, monthlyShifts }
 }
 
-function hasStrongEncryption(): boolean {
+export function hasStrongEncryption(): boolean {
   if (!app.isReady() || !safeStorage.isEncryptionAvailable()) return false
   if (process.platform === 'linux') {
     return safeStorage.getSelectedStorageBackend() !== 'basic_text'
@@ -231,6 +243,13 @@ function encryptSecret(plain: string): Pick<StoredShiftAuth, 'passwordEnc' | 'pa
   }
   if (process.platform === 'linux') return {}
   return { passwordPlain: plain }
+}
+
+/** Saves the sign-in with the token encrypted too, so the database file alone does not give access to 3T. */
+function saveAuth(auth: StoredShiftAuth): void {
+  const { token, tokenEnc: _old, ...rest } = auth
+  const sealed = token ? encryptSecret(token) : {}
+  writeRuntime(RUNTIME_AUTH_KEY, sealed.passwordEnc ? { ...rest, tokenEnc: sealed.passwordEnc } : { ...rest, token })
 }
 
 function decryptSecret(auth: StoredShiftAuth | null): string | null {
@@ -483,6 +502,15 @@ export function computeNextBiometricPoll(
   return { pollNow: true, delayMs: Math.max(60_000, nextMorning - nowMs) }
 }
 
+const OVERTIME_KEY = 'shift.overtime'
+
+/** The end of a shift, later when the user asked for more time today. */
+function withOvertime(startAt: number, endAt: number): number {
+  const overtime = readRuntime<{ startAt: number; until: number } | null>(OVERTIME_KEY, null)
+  // A synced punch can move the start a little; another day's start is far away.
+  return overtime && Math.abs(overtime.startAt - startAt) < 3_600_000 ? Math.max(endAt, overtime.until) : endAt
+}
+
 export class ShiftService extends EventEmitter {
   private pollTimer: NodeJS.Timeout | null = null
   private phaseTimer: NodeJS.Timeout | null = null
@@ -491,6 +519,8 @@ export class ShiftService extends EventEmitter {
   private retryTimer: NodeJS.Timeout | null = null
   private offline = false
   private lastAttemptAt = 0
+  /** When a fresh profile photo link was last asked for, so a broken photo cannot flood 3T. */
+  private photoAskedAt = 0
   private lastEmittedPhase: ShiftPhase | null = null
   private lastKnownDate = localDateKey()
 
@@ -550,6 +580,16 @@ export class ShiftService extends EventEmitter {
   }
 
   /** "Sync now" in the settings window. */
+  /**
+   * The photo link from 3T expires. When it stops loading, or is about to expire, ask for the
+   * profile again: at most once every 10 minutes.
+   */
+  refreshPhoto(): void {
+    if (!this.readAuth() || this.syncing || Date.now() - this.photoAskedAt < PHOTO_RETRY_MS) return
+    this.photoAskedAt = Date.now()
+    void this.refresh(false)
+  }
+
   async refreshFromUser(): Promise<ShiftStatus> {
     const sinceLast = Date.now() - this.lastAttemptAt
     if (!this.offline && sinceLast >= 0 && sinceLast < MANUAL_SYNC_GAP_MS) return this.status()
@@ -562,21 +602,42 @@ export class ShiftService extends EventEmitter {
   }
 
   setManualShift(patch: { start?: string; end?: string }): ShiftStatus {
+    writeRuntime(OVERTIME_KEY, null)
     editManualShift(patch)
     const next = this.status()
     this.emit('change', next)
     return next
   }
 
+  /** Full day, half day or short leave for today, in either shift mode. */
+  setDayType(type: DayType): ShiftStatus {
+    writeRuntime(OVERTIME_KEY, null)
+    setDayType(type)
+    const next = this.status()
+    this.emit('change', next)
+    return next
+  }
+
+  /** Today's working hours with any overtime, whether they are over or not. */
+  todayShift(settings: AppSettings = getSettings()): ManualShift | null {
+    const status = this.status(settings)
+    if (settings.shiftMode === 'manual') return status.manualShift
+    return status.connected && status.punchInAt !== null && status.shiftEndAt !== null
+      ? { startAt: status.punchInAt, endAt: status.shiftEndAt }
+      : null
+  }
+
+  /** Work a little longer today; breaks go on until then. */
+  addOvertime(until: number): void {
+    const shift = this.todayShift()
+    if (!shift || until <= shift.endAt) return
+    writeRuntime(OVERTIME_KEY, { startAt: shift.startAt, until })
+    this.emit('change', this.status())
+  }
+
   /** The shift reminders run in right now, or null outside working hours. */
   activeShift(settings: AppSettings = getSettings()): ManualShift | null {
-    const status = this.status(settings)
-    const shift =
-      settings.shiftMode === 'manual'
-        ? status.manualShift
-        : status.connected && status.punchInAt !== null && status.shiftEndAt !== null
-          ? { startAt: status.punchInAt, endAt: status.shiftEndAt }
-          : null
+    const shift = this.todayShift(settings)
     const now = Date.now()
     return shift && now >= shift.startAt && now < shift.endAt ? shift : null
   }
@@ -602,8 +663,13 @@ export class ShiftService extends EventEmitter {
     const today = localDateKey()
     const sameDay = cache?.date === today
     const punchInAt = sameDay ? (cache?.punchInAt ?? null) : null
-    const shiftEndAt = sameDay ? (cache?.shiftEndAt ?? null) : null
+    // The end follows today's day type (full, half or short leave), not the cached full-day end.
+    const plannedEndAt = punchInAt !== null ? punchInAt + shiftDurationMs() : null
+    const shiftEndAt = punchInAt !== null && plannedEndAt !== null ? withOvertime(punchInAt, plannedEndAt) : null
+    const manual = getManualShift()
     const connected = Boolean(auth?.email && (auth.passwordEnc || auth.passwordPlain || auth.token))
+    // Reopened windows ask for the status first: renew a photo link that has run out.
+    if (connected && isProfileImageExpiring(auth?.profileImage)) setImmediate(() => this.refreshPhoto())
     const phase = this.computePhase(settings.shiftMode, connected, punchInAt, shiftEndAt, this.lastError)
 
     return {
@@ -619,9 +685,12 @@ export class ShiftService extends EventEmitter {
       date: today,
       punchInAt,
       shiftEndAt,
-      manualShift: getManualShift(),
+      manualShift: manual && { startAt: manual.startAt, endAt: withOvertime(manual.startAt, manual.endAt) },
       todayPunches: sameDay ? (cache?.todayPunches ?? []) : [],
-      monthlyShifts: cache?.monthlyShifts ?? [],
+      monthlyShifts: (cache?.monthlyShifts ?? []).map((row) =>
+        row.date === today && plannedEndAt !== null ? { ...row, shiftEndTime: formatEpochHms(plannedEndAt) } : row
+      ),
+      dayType: getDayType(),
       phase,
       lastSyncedAt: cache?.lastSyncedAt ?? null,
       error: this.lastError
@@ -649,7 +718,7 @@ export class ShiftService extends EventEmitter {
       departmentName: profile.departmentName ?? undefined,
       profileImage: profile.profileImage ?? undefined
     }
-    writeRuntime(RUNTIME_AUTH_KEY, auth)
+    saveAuth(auth)
     this.lastError = null
 
     updateSettings({
@@ -696,7 +765,7 @@ export class ShiftService extends EventEmitter {
         if (!password) throw new Error('Saved credentials could not be read; please sign in again')
         token = await apiLogin(auth.email, password)
         auth = { ...auth, token }
-        writeRuntime(RUNTIME_AUTH_KEY, auth)
+        saveAuth(auth)
       }
 
       const fetchWithRetry = async <T>(fn: (t: string) => Promise<T>): Promise<T> => {
@@ -706,7 +775,7 @@ export class ShiftService extends EventEmitter {
           if (err instanceof ApiHttpError && (err.httpStatus === 401 || err.httpStatus === 403) && password) {
             token = await apiLogin(auth!.email, password)
             auth = { ...auth!, token }
-            writeRuntime(RUNTIME_AUTH_KEY, auth)
+            saveAuth(auth)
             return await fn(token)
           }
           throw err
@@ -724,7 +793,7 @@ export class ShiftService extends EventEmitter {
           departmentName: profile.departmentName ?? undefined,
           profileImage: profile.profileImage ?? undefined
         }
-        writeRuntime(RUNTIME_AUTH_KEY, auth)
+        saveAuth(auth)
       }
 
       const now = new Date()
@@ -805,7 +874,13 @@ export class ShiftService extends EventEmitter {
   private readAuth(): StoredShiftAuth | null {
     const raw = readRuntime<StoredShiftAuth | null>(RUNTIME_AUTH_KEY, null)
     if (!raw || typeof raw !== 'object' || !raw.email) return null
-    return raw
+    if (!raw.tokenEnc) {
+      // Saved by an older version: encrypt the token now.
+      if (raw.token) saveAuth(raw)
+      return raw
+    }
+    const { tokenEnc, ...rest } = raw
+    return { ...rest, token: decryptSecret({ email: raw.email, passwordEnc: tokenEnc }) ?? undefined }
   }
 
   private readCache(): StoredShiftCache | null {

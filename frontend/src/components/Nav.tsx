@@ -3,6 +3,7 @@ import { REPO } from '@/links'
 
 const SECTIONS = [
   ['#reminders', 'Reminders'],
+  ['#festivals', 'Festivals'],
   ['#day', 'Your day'],
   ['#avatars', 'Avatars'],
   ['#questions', 'Questions']
