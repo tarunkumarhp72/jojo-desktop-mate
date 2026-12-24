@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { bridge, isDesktop } from '../lib/bridge'
-import { AvatarStage } from './scene/Stage'
+import { lookOf } from '../lib/look'
+import { useCalendar } from '../lib/useCalendar'
+import { useWeather } from '../lib/useWeather'
+import { SantaStage } from './scene/SantaStage'
+import { AvatarStage, PLAIN } from './scene/Stage'
 import { SpeechBubble } from './SpeechBubble'
 import { Toolbar } from './Toolbar'
 import { useAvatarEngine } from './useAvatarEngine'
@@ -8,7 +12,7 @@ import { useAvatarEngine } from './useAvatarEngine'
 const HOVER_GRACE_MS = 600
 
 export function AvatarApp() {
-  const { settings, state, bubble, walkingDirection, canCountDown, primary, defer, dismiss } = useAvatarEngine()
+  const { settings, state, bubble, walkingDirection, santa, walk, goingHome, travelling, canCountDown, primary, defer, dismiss } = useAvatarEngine()
   const [clickThroughHint, setClickThroughHint] = useState(false)
   const [hovered, setHovered] = useState(false)
   const previousClickThrough = useRef<boolean | null>(null)
@@ -16,6 +20,11 @@ export function AvatarApp() {
   const cursor = useRef<{ x: number; y: number } | null>(null)
   const overAvatar = useRef(false)
   const refreshPointer = useRef<() => void>(() => {})
+
+  const { season: today } = useCalendar()
+  const { weather } = useWeather()
+  const season = settings?.festiveAvatar === false ? PLAIN : today
+  const santaIsDue = season.festival === 'christmas'
 
   /* ------------------------------------------------------------- dragging */
   useEffect(() => {
@@ -148,15 +157,32 @@ export function AvatarApp() {
     <div className="group relative h-full w-full overflow-hidden" data-avatar-state={state}>
       {/* Keep the 3D canvas bounds fixed so showing/hiding the speech bubble never shifts the avatar vertically. */}
       <div className="absolute inset-x-0 bottom-0 top-[28%]">
-        <AvatarStage
-          state={state}
-          modelSource={settings.modelSource}
-          subtleMotion={!settings.clickThrough}
-          walkingDirection={walkingDirection}
-          avatarChoice={settings.avatarChoice ?? 'girl'}
-          cursor={cursor}
-          onCursorOverAvatar={onCursorOverAvatar}
-        />
+        {(santa || santaIsDue) && (
+          <div className={`absolute inset-0 ${santa ? '' : 'invisible'}`}>
+            <SantaStage
+              active={santa}
+              state={state}
+              direction={walkingDirection}
+              travelling={travelling}
+              cursor={cursor}
+              onCursorOverAvatar={onCursorOverAvatar}
+            />
+          </div>
+        )}
+        {!santa && (
+          <AvatarStage
+            state={state}
+            modelSource={settings.modelSource}
+            subtleMotion={!settings.clickThrough}
+            walkingDirection={walkingDirection}
+            avatarChoice={settings.avatarChoice ?? 'girl'}
+            season={season}
+            walk={walk}
+            goingHome={goingHome}
+            cursor={cursor}
+            onCursorOverAvatar={onCursorOverAvatar}
+          />
+        )}
       </div>
 
       {/* Drag handle for the frameless window; only the part the avatar covers takes the mouse. */}
@@ -168,14 +194,22 @@ export function AvatarApp() {
       />
 
       {settings.showBubble && bubble && (
-        <SpeechBubble
-          bubble={bubble}
-          name={settings.companionName}
-          canCountDown={canCountDown}
-          onPrimary={primary}
-          onDefer={defer}
-          onDismiss={dismiss}
-        />
+        // Santa sits at the back of the sleigh, so his bubble moves to that side.
+        <div
+          className={`pointer-events-none absolute inset-y-0 z-20 ${
+            santa ? `w-[48%] ${walkingDirection === 'right' ? 'left-0' : 'right-0'}` : 'inset-x-0'
+          }`}
+        >
+          <SpeechBubble
+            bubble={bubble}
+            name={settings.companionName}
+            look={lookOf(today, weather?.kind)}
+            canCountDown={canCountDown}
+            onPrimary={primary}
+            onDefer={defer}
+            onDismiss={dismiss}
+          />
+        </div>
       )}
 
       <Toolbar

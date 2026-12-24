@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { clock as eventClock } from '@shared/events'
+import type { MissedEvent } from '@shared/types'
 import { bridge } from '../lib/bridge'
 import { Button, Icon } from './ui'
 import type { DeskData } from './useDeskData'
@@ -33,7 +35,7 @@ function clock(ms: number): string {
  * Things that need the user: a new version, a 3T problem, paused reminders.
  * Update notices are kept by the main process for a day; the rest are worked out live.
  */
-function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
+function useNotices(data: DeskData, missed: MissedEvent[], openGeneral: () => void): Notice[] {
   const update = useUpdate()
   const shift = data.shift
   const pausedUntil = data.status?.pausedUntil ?? null
@@ -107,12 +109,29 @@ function useNotices(data: DeskData, openGeneral: () => void): Notice[] {
         action: { label: 'Resume now', run: () => void bridge.reminders.pause(null) }
       })
     }
+    if (missed.length > 0) {
+      list.push({
+        id: `missed:${missed.map((item) => `${item.id}-${item.start}`).join()}`,
+        title: missed.length === 1 ? 'You missed a reminder' : `You missed ${missed.length} reminders`,
+        detail: 'They came due while the PC was off or asleep:',
+        points: missed.map((item) => `${item.title}, ${eventClock(item.start)}`),
+        action: { label: 'Clear', run: () => void bridge.calendar.clearMissed() }
+      })
+    }
     return list
-  }, [update, shift, pausedUntil, openGeneral])
+  }, [update, missed, shift, pausedUntil, openGeneral])
 }
 
-export function NotificationBell({ data, openGeneral }: { data: DeskData; openGeneral: () => void }) {
-  const notices = useNotices(data, openGeneral)
+export function NotificationBell({
+  data,
+  missed,
+  openGeneral
+}: {
+  data: DeskData
+  missed: MissedEvent[]
+  openGeneral: () => void
+}) {
+  const notices = useNotices(data, missed, openGeneral)
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState(readSeen)
   const box = useRef<HTMLDivElement>(null)

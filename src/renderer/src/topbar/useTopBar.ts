@@ -3,7 +3,7 @@ import type { AppSettings, ReminderFire } from '@shared/types'
 import { bridge } from '../lib/bridge'
 import { playChime } from '../lib/audio'
 import { hush, speak } from '../lib/speech'
-import { PRAISE, SNOOZE_LINES, isTimedExercise } from '../avatar/useAvatarEngine'
+import { PRAISE, isTimedExercise } from '../avatar/useAvatarEngine'
 
 /** closed → small → open → (counting) → note → small → closed */
 export type BarPhase = 'closed' | 'small' | 'open' | 'counting' | 'note'
@@ -88,8 +88,19 @@ export function useTopBar(): TopBar {
 
   const complete = useCallback(() => {
     const current = fireRef.current
+    if (current?.shiftEnd) {
+      finish('completed', current.shiftEnd.goodbye)
+      return
+    }
+    if (current?.event) {
+      clearTimers()
+      hush()
+      acknowledge('completed')
+      close(0)
+      return
+    }
     finish('completed', current ? PRAISE[current.reminderId] ?? 'Nicely done.' : 'Nicely done.')
-  }, [finish])
+  }, [finish, acknowledge, clearTimers, close])
 
   const show = useCallback(
     (next: ReminderFire, sample: boolean) => {
@@ -99,8 +110,8 @@ export function useTopBar(): TopBar {
       sampleRef.current = sample
       setFire(next)
       setRemaining(next.durationSeconds)
-      setLabel('')
-      void bridge.reminders.list().then((list) => {
+      setLabel(next.event?.label ?? '')
+      if (!next.event) void bridge.reminders.list().then((list) => {
         if (fireRef.current === next) setLabel(list.find((item) => item.id === next.reminderId)?.label ?? '')
       })
       setPhase('small')
@@ -151,9 +162,9 @@ export function useTopBar(): TopBar {
   }, [phase, timed, fire, complete])
 
   const later = useCallback(() => {
+    if (fireRef.current?.shiftEnd) return finish('snoozed', 'OK, 30 more minutes.')
     const minutes = settingsRef.current?.snoozeMinutes ?? 10
-    const line = SNOOZE_LINES[Math.floor(Math.random() * SNOOZE_LINES.length)]
-    finish('snoozed', `${line} ${minutes} minutes.`)
+    finish('snoozed', `OK, in ${minutes} min.`)
   }, [finish])
 
   const skip = useCallback(() => {

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { getAvatarDefinition } from '@shared/avatars'
-import type { AppSettings, AvatarState, DailyPoint, ReminderId } from '@shared/types'
+import type { AppSettings, AvatarState, DailyPoint, ReminderId, Season, WeatherState } from '@shared/types'
 import { bridge } from '../../lib/bridge'
 import { Button, Card, Icon, type IconName } from '../ui'
 import type { DeskData } from '../useDeskData'
 import { DAY_LENGTH, DayTypeSelect } from '../DayType'
+import { FestivalCard } from '../Festival'
+import { WeatherBlock } from '../Weather'
+import { SnowmanCard } from '../SnowmanCard'
 
 const ANIMATIONS: { state: AvatarState; label: string; icon: IconName }[] = [
   { state: 'idle', label: 'Idle', icon: 'person' },
@@ -229,13 +232,12 @@ function ShiftCountdownCard({
             {ended ? 'Shift ended' : now < punchInAt ? 'Not started' : 'Active'}
           </span>
         </div>
-        {action}
+        {controls}
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3">
+      <div className="mt-2">
         <p className="font-display text-[24px] font-semibold tabular-nums leading-none text-sand-100">
           {formatHms(remainingMs)}
         </p>
-        <DayTypeSelect data={data} />
       </div>
 
       <div className="mt-3">
@@ -635,11 +637,15 @@ function WeeklyAndRhythm({ weekly, hourlyToday }: { weekly: DailyPoint[]; hourly
 export function Overview({
   data,
   settings,
+  season,
+  weather,
   onOpenGeneral,
   onOpenLink3t
 }: {
   data: DeskData
   settings: AppSettings
+  season: Season
+  weather: WeatherState
   notify: (message: string) => void
   onOpenGeneral: () => void
   onOpenLink3t: () => void
@@ -717,6 +723,8 @@ export function Overview({
     <>
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
         <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 lg:col-span-7">
+          {/* With the weather on, the buttons sit under the name and the sky takes the other half. */}
+          <div className={weather.status === 'off' ? 'contents' : 'min-w-0 space-y-3'}>
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <ProfilePhoto
               src={shift?.connected ? shift.profileImage : null}
@@ -751,7 +759,7 @@ export function Overview({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => data.play('waving', 'Hello again. How is your posture right now?')}>
+            <Button variant="ghost" size="sm" onClick={() => data.play('waving', 'Hello! How are you?')}>
               Say hello
             </Button>
             {paused ? (
@@ -769,10 +777,18 @@ export function Overview({
               </>
             )}
           </div>
+          </div>
+          <WeatherBlock state={weather} />
         </Card>
 
         <ShiftCountdownCard data={data} onOpenGeneral={onOpenGeneral} onOpenLink3t={onOpenLink3t} />
       </div>
+
+      {season.festival === 'christmas' || (season.winter && !season.festival) ? (
+        <SnowmanCard breaks={today.completed} festive={season.festival === 'christmas'} />
+      ) : (
+        <FestivalCard look={season.festival ?? season.name} title={season.title} breaks={today.completed} weather={weather.weather} />
+      )}
 
       <div className="mt-4 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {kpis.map((kpi) => (

@@ -1,8 +1,10 @@
 export type BubbleModel =
   | {
       kind: 'reminder'
-      title: string
-      meta: string
+      /** "Meeting · 3:30 PM" for something from the calendar. */
+      event?: string
+      /** The end of the shift, with the day in `event`. */
+      shiftEnd?: boolean
       message: string
       phase: 'prompt' | 'counting'
       total: number
@@ -12,6 +14,5 @@ export type BubbleModel =
   | {
       kind: 'note'
       tone: 'celebrate' | 'snooze' | 'greeting'
-      title: string
       message: string
     }

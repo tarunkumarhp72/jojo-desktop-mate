@@ -2,8 +2,17 @@ import Database from 'better-sqlite3'
 import { app } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
-import { DEFAULT_REMINDERS, DEFAULT_SETTINGS, clampInterval } from '@shared/defaults'
-import type { AppSettings, DailyPoint, DayStats, Reminder, ReminderId, Stats } from '@shared/types'
+import { DEFAULT_REMINDERS, DEFAULT_SETTINGS, OLD_MESSAGES, clampInterval } from '@shared/defaults'
+import type { StoredEvent } from '@shared/events'
+import type {
+  AppSettings,
+  CalendarEventInput,
+  DailyPoint,
+  DayStats,
+  Reminder,
+  ReminderId,
+  Stats
+} from '@shared/types'
 
 type Row = Record<string, unknown>
 
@@ -37,6 +46,20 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS events_at_idx ON events (at);
 
+CREATE TABLE IF NOT EXISTS calendar_events (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  title          TEXT NOT NULL,
+  type           TEXT NOT NULL,
+  date           TEXT NOT NULL,
+  time           TEXT NOT NULL,
+  remind_minutes INTEGER NOT NULL,
+  repeat         TEXT NOT NULL,
+  saved_at       INTEGER NOT NULL,
+  handled_at     INTEGER NOT NULL,
+  snooze_at      INTEGER,
+  google_id      TEXT
+);
+
 CREATE TABLE IF NOT EXISTS runtime (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -62,6 +85,11 @@ export function initDb(): Database.Database {
   for (const reminder of DEFAULT_REMINDERS) {
     insertReminder.run({ ...reminder, enabled: reminder.enabled ? 1 : 0 })
   }
+  const shorten = db.prepare('UPDATE reminders SET message = ? WHERE id = ? AND message = ?')
+  for (const { id, message } of DEFAULT_REMINDERS) shorten.run(message, id, OLD_MESSAGES[id])
+
+  const columns = db.pragma('table_info(calendar_events)') as { name: string }[]
+  if (!columns.some((column) => column.name === 'google_id')) db.exec('ALTER TABLE calendar_events ADD COLUMN google_id TEXT')
 
   // One-time switch from the old code-built figure to the bundled human model.
   const migrated = db.prepare("SELECT 1 FROM settings WHERE key = 'migration.bundledAvatar'").get()
@@ -369,6 +397,66 @@ function computeStreak(): number {
 export function clearHistory(): Stats {
   database().prepare('DELETE FROM events').run()
   return getStats()
+}
+
+/* ------------------------------------------------------------------ calendar */
+
+export function listCalendarEvents(): StoredEvent[] {
+  const rows = database()
+    .prepare(
+      `SELECT id, title, type, date, time, remind_minutes AS remindMinutes, repeat,
+              saved_at AS savedAt, handled_at AS handledAt, snooze_at AS snoozeAt, google_id AS googleId
+       FROM calendar_events ORDER BY date, time, id`
+    )
+    .all() as Omit<StoredEvent, 'google'>[]
+  return rows.map((row) => ({ ...row, google: row.googleId !== null }))
+}
+
+export function saveCalendarEvent({ google: _google, key: _key, ...input }: CalendarEventInput, googleId: string | null): void {
+  const now = Date.now()
+  const current = input.id === undefined ? undefined : listCalendarEvents().find((event) => event.id === input.id)
+  if (!current) {
+    database()
+      .prepare(
+        `INSERT INTO calendar_events (title, type, date, time, remind_minutes, repeat, saved_at, handled_at, google_id)
+         VALUES (@title, @type, @date, @time, @remindMinutes, @repeat, @now, @now, @googleId)`
+      )
+      .run({ ...input, now, googleId })
+    return
+  }
+  // A new title does not bring back a reminder that was already shown; a new time does.
+  const moved =
+    current.date !== input.date ||
+    current.time !== input.time ||
+    current.repeat !== input.repeat ||
+    current.remindMinutes !== input.remindMinutes
+  database()
+    .prepare(
+      `UPDATE calendar_events SET title = @title, type = @type, date = @date, time = @time,
+         remind_minutes = @remindMinutes, repeat = @repeat,
+         saved_at = @savedAt, handled_at = @handledAt, snooze_at = @snoozeAt, google_id = @googleId
+       WHERE id = @id`
+    )
+    .run({
+      ...input,
+      googleId,
+      savedAt: moved ? now : current.savedAt,
+      handledAt: moved ? now : current.handledAt,
+      snoozeAt: moved ? null : current.snoozeAt
+    })
+}
+
+export function deleteCalendarEvent(id: number): void {
+  database().prepare('DELETE FROM calendar_events WHERE id = ?').run(id)
+}
+
+/** An occurrence was shown or missed; any "Remind me later" for it is used up. */
+export function markCalendarEvent(id: number, start: number): void {
+  database().prepare('UPDATE calendar_events SET handled_at = ?, snooze_at = NULL WHERE id = ?').run(start, id)
+}
+
+export function snoozeCalendarEvent(id: number, until: number): void {
+  database().prepare('UPDATE calendar_events SET snooze_at = ? WHERE id = ?').run(until, id)
 }
 
 /* ------------------------------------------------------------------- runtime */

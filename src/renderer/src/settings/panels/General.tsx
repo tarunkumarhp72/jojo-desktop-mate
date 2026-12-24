@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import type { AppSettings, ShiftScheduleMode, ThemeMode, UpdateState } from '@shared/types'
+import type { AppSettings, ShiftScheduleMode, ThemeMode, UpdateState, WeatherState } from '@shared/types'
 import { bridge } from '../../lib/bridge'
 import { Button, Card, NumberField, PanelHeader, Row, Slider, TextField, TimeField, Toggle, cleanIpcError } from '../ui'
 import type { DeskData } from '../useDeskData'
 import { DAY_LENGTH, DayChip, DayTypeSelect, dayKind, withHolidays } from '../DayType'
 import { useUpdate } from '../useUpdate'
+import { WeatherRows } from '../Weather'
 
 function formatShiftClock(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -88,12 +89,13 @@ function updateLine(update: UpdateState): string {
 
 export function General({
   data,
-  settings
+  settings,
+  weather
 }: {
   data: DeskData
   settings: AppSettings
+  weather: WeatherState
 }) {
-  const [confirmClear, setConfirmClear] = useState(false)
   const update = useUpdate()
   const [emailInput, setEmailInput] = useState(data.shift?.email || settings.biometricEmail || '')
   const [passwordInput, setPasswordInput] = useState('')
@@ -132,7 +134,7 @@ export function General({
     <>
       <PanelHeader
         title="General"
-        description="Theme, startup, working hours, sound and stored data. The app keeps running in the system tray."
+        description="Theme, startup, weather, working hours and sound. The app keeps running in the system tray."
       />
 
       <Card className="mb-4 p-5">
@@ -160,7 +162,11 @@ export function General({
       </Card>
 
       <Card className="mb-4">
-        <Row title="Theme" hint="Follow your Windows appearance or choose White or Dark.">
+        <WeatherRows data={data} settings={settings} state={weather} />
+      </Card>
+
+      <Card className="mb-4">
+        <Row title="Theme" hint="Follow Windows, or choose White or Dark. With the weather on, System also turns dark at night.">
           <div className="inline-flex rounded-lg bg-white/[0.04] p-0.5 ring-1 ring-inset ring-white/10">
             {(
               [
@@ -437,14 +443,6 @@ export function General({
             onChange={(launchAtLogin) => void data.updateSettings({ launchAtLogin })}
           />
         </Row>
-        <div className="h-px bg-white/5" />
-        <Row title="Start minimised" hint="Keep the avatar hidden until the first reminder or a tray click.">
-          <Toggle
-            checked={settings.startMinimised}
-            label="Start minimised"
-            onChange={(startMinimised) => void data.updateSettings({ startMinimised })}
-          />
-        </Row>
       </Card>
 
       <Card className="mt-4">
@@ -469,7 +467,7 @@ export function General({
         <div className="px-4 py-3.5">
           <div className="flex items-center justify-between gap-6">
             <div>
-              <p className="text-[length:var(--fs-title)] font-medium text-sand-100">“Remind me later” delay</p>
+              <p className="text-[length:var(--fs-title)] font-medium text-sand-100">“Later” delay</p>
               <p className="mt-0.5 text-[length:var(--fs-hint)] text-sand-500">
                 How long to wait before the same reminder comes back.
               </p>
@@ -488,39 +486,6 @@ export function General({
             value={settings.snoozeMinutes}
             onChange={(snoozeMinutes) => void data.updateSettings({ snoozeMinutes })}
           />
-        </div>
-      </Card>
-
-      <Card className="mt-4 p-5">
-        <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">Your data</h2>
-        <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
-          Everything stays on this machine in a single SQLite database.
-        </p>
-        <div className="mt-3 select-all break-all rounded-lg bg-white/[0.04] px-3 py-2 font-mono text-[length:var(--fs-micro)] text-sand-300 ring-1 ring-inset ring-white/10">
-          {data.dbPath || '—'}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          {confirmClear ? (
-            <>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  void data.clearHistory()
-                  setConfirmClear(false)
-                }}
-              >
-                Yes, clear history
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmClear(false)}>
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)}>
-              Clear reminder history
-            </Button>
-          )}
         </div>
       </Card>
     </>

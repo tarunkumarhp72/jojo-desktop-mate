@@ -47,7 +47,30 @@ export function Day() {
             <p className="mt-4 text-lg leading-snug text-muted-foreground">
               If your company uses 3T attendance, your shift can start from your punch-in instead.
             </p>
+            <p className="mt-4 text-lg leading-snug text-muted-foreground">
+              When the day ends, the sun goes down over your screen and she walks home with her laptop bag.
+            </p>
           </div>
+        </div>
+
+        <div className="mt-20 grid items-center gap-10 lg:mt-28 lg:grid-cols-[2fr_3fr] lg:gap-16">
+          <div>
+            <h3 className="text-balance text-3xl font-extrabold leading-[1.05] tracking-[-0.025em] sm:text-4xl">
+              Meetings and birthdays too
+            </h3>
+            <p className="mt-4 text-lg leading-snug text-muted-foreground">
+              Add them to jojo's calendar, once or repeating, and she reminds you on time, even outside your shift. Indian
+              festivals and holidays are already in it.
+            </p>
+            <p className="mt-4 text-lg leading-snug text-muted-foreground">
+              Connect Google Calendar to see its events next to yours, and to copy over the reminders you choose. This is
+              in preview: until Google finishes its review, only invited accounts can connect.
+            </p>
+          </div>
+          <Screenshot
+            src="./screens/calendar.webp"
+            alt="Calendar for December with festivals, meetings from Google Calendar and a list of what is coming up"
+          />
         </div>
       </div>
     </section>

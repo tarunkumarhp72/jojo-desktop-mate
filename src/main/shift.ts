@@ -492,6 +492,15 @@ export function computeNextBiometricPoll(
   return { pollNow: true, delayMs: Math.max(60_000, nextMorning - nowMs) }
 }
 
+const OVERTIME_KEY = 'shift.overtime'
+
+/** The end of a shift, later when the user asked for more time today. */
+function withOvertime(startAt: number, endAt: number): number {
+  const overtime = readRuntime<{ startAt: number; until: number } | null>(OVERTIME_KEY, null)
+  // A synced punch can move the start a little; another day's start is far away.
+  return overtime && Math.abs(overtime.startAt - startAt) < 3_600_000 ? Math.max(endAt, overtime.until) : endAt
+}
+
 export class ShiftService extends EventEmitter {
   private pollTimer: NodeJS.Timeout | null = null
   private phaseTimer: NodeJS.Timeout | null = null
@@ -583,6 +592,7 @@ export class ShiftService extends EventEmitter {
   }
 
   setManualShift(patch: { start?: string; end?: string }): ShiftStatus {
+    writeRuntime(OVERTIME_KEY, null)
     editManualShift(patch)
     const next = this.status()
     this.emit('change', next)
@@ -591,21 +601,33 @@ export class ShiftService extends EventEmitter {
 
   /** Full day, half day or short leave for today, in either shift mode. */
   setDayType(type: DayType): ShiftStatus {
+    writeRuntime(OVERTIME_KEY, null)
     setDayType(type)
     const next = this.status()
     this.emit('change', next)
     return next
   }
 
+  /** Today's working hours with any overtime, whether they are over or not. */
+  todayShift(settings: AppSettings = getSettings()): ManualShift | null {
+    const status = this.status(settings)
+    if (settings.shiftMode === 'manual') return status.manualShift
+    return status.connected && status.punchInAt !== null && status.shiftEndAt !== null
+      ? { startAt: status.punchInAt, endAt: status.shiftEndAt }
+      : null
+  }
+
+  /** Work a little longer today; breaks go on until then. */
+  addOvertime(until: number): void {
+    const shift = this.todayShift()
+    if (!shift || until <= shift.endAt) return
+    writeRuntime(OVERTIME_KEY, { startAt: shift.startAt, until })
+    this.emit('change', this.status())
+  }
+
   /** The shift reminders run in right now, or null outside working hours. */
   activeShift(settings: AppSettings = getSettings()): ManualShift | null {
-    const status = this.status(settings)
-    const shift =
-      settings.shiftMode === 'manual'
-        ? status.manualShift
-        : status.connected && status.punchInAt !== null && status.shiftEndAt !== null
-          ? { startAt: status.punchInAt, endAt: status.shiftEndAt }
-          : null
+    const shift = this.todayShift(settings)
     const now = Date.now()
     return shift && now >= shift.startAt && now < shift.endAt ? shift : null
   }
@@ -632,7 +654,9 @@ export class ShiftService extends EventEmitter {
     const sameDay = cache?.date === today
     const punchInAt = sameDay ? (cache?.punchInAt ?? null) : null
     // The end follows today's day type (full, half or short leave), not the cached full-day end.
-    const shiftEndAt = punchInAt !== null ? punchInAt + shiftDurationMs() : null
+    const plannedEndAt = punchInAt !== null ? punchInAt + shiftDurationMs() : null
+    const shiftEndAt = punchInAt !== null && plannedEndAt !== null ? withOvertime(punchInAt, plannedEndAt) : null
+    const manual = getManualShift()
     const connected = Boolean(auth?.email && (auth.passwordEnc || auth.passwordPlain || auth.token))
     // Reopened windows ask for the status first: renew a photo link that has run out.
     if (connected && isProfileImageExpiring(auth?.profileImage)) setImmediate(() => this.refreshPhoto())
@@ -651,10 +675,10 @@ export class ShiftService extends EventEmitter {
       date: today,
       punchInAt,
       shiftEndAt,
-      manualShift: getManualShift(),
+      manualShift: manual && { startAt: manual.startAt, endAt: withOvertime(manual.startAt, manual.endAt) },
       todayPunches: sameDay ? (cache?.todayPunches ?? []) : [],
       monthlyShifts: (cache?.monthlyShifts ?? []).map((row) =>
-        row.date === today && punchInAt !== null ? { ...row, shiftEndTime: formatEpochHms(shiftEndAt as number) } : row
+        row.date === today && plannedEndAt !== null ? { ...row, shiftEndTime: formatEpochHms(plannedEndAt) } : row
       ),
       dayType: getDayType(),
       phase,

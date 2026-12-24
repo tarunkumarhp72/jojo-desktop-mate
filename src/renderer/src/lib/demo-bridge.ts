@@ -1,13 +1,21 @@
 import { DEFAULT_REMINDERS, DEFAULT_SETTINGS } from '@shared/defaults'
+import { checkEvent, clock, eventMessage } from '@shared/events'
+import { bundledFestivals } from '@shared/festivals'
+import { getAvatarDefinition } from '@shared/avatars'
+import { planWalk } from '@shared/gait'
+import { seasonOn } from '@shared/season'
+import { placesFrom, placesUrl } from '@shared/weather'
 import type {
+  GoogleEvent,
+  WeatherState,
   AppSettings,
   AvatarMotion,
   AvatarState,
+  CalendarState,
   DailyPoint,
   DayStats,
   EngineStatus,
   ManualShift,
-  ModelInfo,
   PixelmateApi,
   Reminder,
   ReminderAction,
@@ -31,13 +39,11 @@ export function createDemoBridge(): PixelmateApi {
   if (avatarParam) settings.avatarChoice = avatarParam as AppSettings['avatarChoice']
   let reminders: Reminder[] = DEFAULT_REMINDERS.map((reminder) => ({ ...reminder }))
   const events: { id: ReminderId; action: 'completed' | 'snoozed' | 'dismissed'; at: number }[] = []
-  const demoModel: ModelInfo = { name: 'Demo human (procedural)', source: 'procedural', clipNames: [] }
 
   const settingsListeners = new Set<Listener<AppSettings>>()
   const fireListeners = new Set<Listener<ReminderFire>>()
   const statusListeners = new Set<Listener<EngineStatus>>()
   const statsListeners = new Set<Listener<Stats>>()
-  const modelListeners = new Set<Listener<ModelInfo>>()
   const shiftListeners = new Set<Listener<ShiftStatus>>()
   const playListeners = new Set<Listener<{ state: AvatarState; message?: string }>>()
   const motionListeners = new Set<Listener<AvatarMotion>>()
@@ -145,21 +151,122 @@ export function createDemoBridge(): PixelmateApi {
     }, 900)
   }
 
+  // `?walk=right` (or left) walks 900 pixels the way the real window does.
+  const walkTo = params.get('walk') as 'left' | 'right' | null
+  if (walkTo) {
+    setTimeout(() => {
+      const walk = planWalk(900, getAvatarDefinition(settings.avatarChoice).walkSpeed, window.innerHeight)
+      ;(window as unknown as { __walk: object }).__walk = { ...walk, startedAt: performance.now() }
+      motionListeners.forEach((listener) => listener({ phase: 'enter', direction: walkTo, walk, goingHome: params.has('home') }))
+      setTimeout(() => motionListeners.forEach((listener) => listener({ phase: 'stop', direction: walkTo })), walk.durationMs)
+    }, Number(params.get('after') ?? 3000))
+  }
+
+  // `?home=1` shows the end of the shift; with `walk` the avatar walks in with its bag.
+  if (params.has('home') && !walkTo) {
+    setTimeout(() => {
+      motionListeners.forEach((listener) => listener({ phase: 'enter', direction: 'right', goingHome: true }))
+      motionListeners.forEach((listener) => listener({ phase: 'stop', direction: 'right' }))
+      fireListeners.forEach((listener) =>
+        listener({
+          reminderId: 'shift-end',
+          message: 'Shift complete!',
+          animation: 'waving',
+          durationSeconds: 60,
+          intervalMinutes: 0,
+          firedAt: Date.now(),
+          canSnooze: true,
+          event: { label: '9h 30m', when: '7 breaks · 5 water' },
+          shiftEnd: { goodbye: 'See you tomorrow!', effects: ['sunset'] }
+        })
+      )
+    }, 1500)
+  }
+
+  // `?santa=enter` (or stop, exit) shows the sleigh; add `&direction=left` to turn it round.
+  const santaPhase = params.get('santa') as AvatarMotion['phase'] | null
+  if (santaPhase) {
+    const direction = params.get('direction') === 'left' ? 'left' : 'right'
+    setTimeout(() => motionListeners.forEach((listener) => listener({ phase: santaPhase, direction, santa: true })), 300)
+  }
+
+  // `?today=2027-01-13` previews another day; `?event=1` shows a calendar reminder.
+  const [ty, tm, td] = (params.get('today') ?? dayKey(new Date())).split('-').map(Number)
+  let nextEventId = 1
+  const calendar: CalendarState = {
+    events: [],
+    festivals: bundledFestivals(),
+    missed: [],
+    google: { available: params.get('google') !== 'none', email: params.get('google') === 'on' ? 'you@gmail.com' : null },
+    season: seasonOn(bundledFestivals(), new Date(ty, tm - 1, td))
+  }
+  // `?weather=rain&temp=27&night=1` shows a sky; `?weather=blocked` the message without a location.
+  const TEXT = { clear: 'Sunny', cloudy: 'Partly cloudy', fog: 'Foggy', rain: 'Light rain', storm: 'Thunderstorm', snow: 'Snow' }
+  const weatherListeners = new Set<Listener<WeatherState>>()
+  const weatherNow = (): WeatherState => {
+    if (!settings.weatherEnabled) return { status: 'off', weather: null, roughKm: null }
+    const asked = params.get('weather') ?? 'clear'
+    if (asked === 'blocked' || asked === 'offline') return { status: asked, weather: null, roughKm: null }
+    const kind = (asked in TEXT ? asked : 'clear') as keyof typeof TEXT
+    const temperature = Number(params.get('temp') ?? 24)
+    const day = !params.has('night')
+    return {
+      status: 'ready',
+      weather: {
+        kind,
+        text: kind === 'clear' && !day ? 'Clear night' : TEXT[kind],
+        temperature,
+        feelsLike: temperature + 1,
+        humidity: 62,
+        day,
+        place: settings.weatherPlace?.name ?? 'Connaught Place, New Delhi',
+        at: Date.now(),
+        station: { name: 'New Delhi', km: 12, at: Date.now() - 12 * 60_000 },
+        soon: params.get('soon')
+      },
+      roughKm: params.has('rough') && !settings.weatherPlace ? 40 : null
+    }
+  }
+  if (params.has('weather')) settings.weatherEnabled = true
+  const calendarListeners = new Set<Listener<CalendarState>>()
+  const emitCalendar = (): CalendarState => {
+    calendar.events = [...calendar.events].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+    calendarListeners.forEach((listener) => listener({ ...calendar }))
+    return { ...calendar }
+  }
+  if (params.has('event')) {
+    const start = Date.now() + 10 * 60_000
+    setTimeout(
+      () =>
+        fireListeners.forEach((listener) =>
+          listener({
+            reminderId: 'event:1',
+            message: eventMessage({ title: 'Client meeting', type: 'meeting' }, start, Date.now()),
+            animation: 'waving',
+            durationSeconds: 60,
+            intervalMinutes: 0,
+            firedAt: Date.now(),
+            canSnooze: true,
+            event: { label: 'Meeting', when: clock(start) }
+          })
+        ),
+      900
+    )
+  }
+
   const api: PixelmateApi = {
     app: {
       version: async () => '1.0.0-demo',
       platform: 'win32',
-      quit: () => undefined,
       openSettings: () => undefined,
-      showAvatar: () => undefined,
-      hideAvatar: () => undefined,
-      reload: () => location.reload()
+      hideAvatar: () => undefined
     },
     settings: {
       get: async () => ({ ...settings }),
       update: async (patch) => {
         Object.assign(settings, patch)
         emitSettings()
+        weatherListeners.forEach((listener) => listener(weatherNow()))
         return { ...settings }
       },
       onChange: (callback) => {
@@ -230,6 +337,60 @@ export function createDemoBridge(): PixelmateApi {
       onStatus: (callback) => {
         statusListeners.add(callback)
         return () => statusListeners.delete(callback)
+      }
+    },
+    calendar: {
+      get: async () => ({ ...calendar }),
+      save: async (input) => {
+        const event = { ...checkEvent(input), id: input.id ?? nextEventId++ }
+        calendar.events = [...calendar.events.filter((item) => item.id !== event.id), event]
+        return emitCalendar()
+      },
+      remove: async (id) => {
+        calendar.events = calendar.events.filter((item) => item.id !== id)
+        return emitCalendar()
+      },
+      clearMissed: async () => {
+        calendar.missed = []
+        return emitCalendar()
+      },
+      // `?google=on` starts connected, `?google=none` is a build without the sign-in.
+      connectGoogle: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        calendar.google = { available: true, email: 'you@gmail.com' }
+        return emitCalendar()
+      },
+      cancelGoogle: async () => undefined,
+      openInGoogle: async () => undefined,
+      googleEvents: async () => {
+        const on = (days: number, hour: number | null, title: string, length = 0): GoogleEvent => {
+          const at = new Date()
+          at.setDate(at.getDate() + days)
+          at.setHours(hour ?? 0, 0, 0, 0)
+          const last = new Date(at)
+          last.setDate(last.getDate() + length)
+          return { id: title, series: title, title, date: dayKey(at), endDate: dayKey(last), start: hour === null ? null : at.getTime(), link: null }
+        }
+        return calendar.google.email
+          ? [on(0, 16, 'Design review'), on(1, 11, 'Sprint planning'), on(4, null, 'Team trip', 2), on(6, 15, 'Doctor')]
+          : []
+      },
+      disconnectGoogle: async () => {
+        calendar.google = { available: true, email: null }
+        return emitCalendar()
+      },
+      onChange: (callback) => {
+        calendarListeners.add(callback)
+        return () => calendarListeners.delete(callback)
+      }
+    },
+    weather: {
+      get: async () => weatherNow(),
+      search: async (name) => placesFrom(await (await fetch(placesUrl(name))).json()),
+      openSettings: () => undefined,
+      onChange: (cb) => {
+        weatherListeners.add(cb)
+        return () => weatherListeners.delete(cb)
       }
     },
     stats: {
@@ -395,25 +556,15 @@ export function createDemoBridge(): PixelmateApi {
     },
     window: {
       setIgnoreMouse: () => undefined,
-      setAlwaysOnTop: () => undefined,
       dragStart: () => undefined,
       dragEnd: () => undefined,
       resizeStart: () => undefined,
       resizeEnd: () => undefined,
-      setSizePreset: () => undefined,
       moveToCorner: () => undefined,
       snapToCorner: () => undefined
     },
     model: {
-      info: async () => demoModel,
-      pickFile: async () => null,
-      useBundled: async () => demoModel,
-      useProcedural: async () => demoModel,
-      loadBytes: async () => null,
-      onChange: (callback) => {
-        modelListeners.add(callback)
-        return () => modelListeners.delete(callback)
-      }
+      loadBytes: async () => null
     },
     data: {
       location: async () => '%APPDATA%/jojo/pixelmate.db (demo)',
@@ -449,7 +600,16 @@ export function createDemoBridge(): PixelmateApi {
       onPreview: () => () => undefined,
       closed: () => undefined,
       setShape: () => undefined,
-      onBackdrop: () => () => undefined
+      // `?behind=light` or `dark` puts something behind the glass.
+      onBackdrop: (listener) => {
+        const behind = params.get('behind')
+        if (behind) {
+          const [a, b] = behind === 'light' ? ['%23f4f6fa', '%23cfdcf2'] : ['%23101820', '%23344a66']
+          const url = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='150'%3E%3Crect width='460' height='150' fill='${a}'/%3E%3Cpath d='M120 0h140v150H60Z' fill='${b}'/%3E%3C/svg%3E`
+          setTimeout(() => listener({ url, light: behind === 'light' }), 100)
+        }
+        return () => undefined
+      }
     }
   }
 

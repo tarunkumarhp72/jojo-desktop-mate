@@ -1,5 +1,6 @@
 import { Avatars } from '@/components/Avatars'
 import { Day } from '@/components/Day'
+import { Festivals } from '@/components/Festivals'
 import { Footer } from '@/components/Footer'
 import { GetJojo } from '@/components/GetJojo'
 import { Hero } from '@/components/Hero'
@@ -15,6 +16,7 @@ export function App() {
       <main>
         <Hero />
         <Reminders />
+        <Festivals />
         <Day />
         <Avatars />
         <GetJojo />

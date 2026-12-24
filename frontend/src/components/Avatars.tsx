@@ -2,7 +2,7 @@ import { motion } from 'motion/react'
 import { AVATAR_CATALOG } from '@shared/avatars'
 
 /** Share of the row's height, so everyone keeps their size from the app. The robot is scaled down to fit. */
-const HEIGHT: Record<string, number> = { remy: 86, girl: 89, boy: 100, 'boy-casual': 84, xbot: 85, robot: 76, woman: 88 }
+const HEIGHT: Record<string, number> = { remy: 86, girl: 89, boy: 95, 'boy-casual': 84, xbot: 85, robot: 76, woman: 88 }
 
 export function Avatars() {
   return (
@@ -12,7 +12,7 @@ export function Avatars() {
           Choose who walks in
         </h2>
         <p className="mt-4 max-w-[36rem] text-lg leading-snug">
-          Seven avatars come built in. You can also load your own Mixamo-compatible .glb character.
+          Seven avatars come built in. Pick one in Settings and change it whenever you like.
         </p>
       </div>
       <motion.ul

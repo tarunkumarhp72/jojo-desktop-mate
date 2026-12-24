@@ -27,11 +27,11 @@ It stays hidden while you work, walks onto the screen when a break is due, and w
 
 ## Download
 
-Latest version: **v2.0.1** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v2.0.1))
+Latest version: **v2.2.0** ([release notes](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/tag/v2.2.0))
 
 | System | File | Size |
 | :--- | :--- | :--- |
-| Windows 10/11 (x64) | [jojo-2.0.1-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v2.0.1/jojo-2.0.1-setup.exe) | 127 MB |
+| Windows 10/11 (x64) | [jojo-2.2.0-setup.exe](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v2.2.0/jojo-2.2.0-setup.exe) | 121 MB |
 | Ubuntu 22.04/24.04 (64-bit) | [jojo-1.0.0-amd64.deb](https://github.com/tarunkumarhp72/jojo-desktop-mate/releases/download/v1.1.1/jojo-1.0.0-amd64.deb) (from v1.1.1) | 115 MB |
 
 ### Install on Windows
@@ -62,10 +62,16 @@ sudo apt remove jojo
 
 | Feature | What you get |
 | :--- | :--- |
-| **3D avatars** | Seven built in: Remy, Girl, Vanguard Boy, Casual Boy, Cyber Bot, Expressive Bot and Realistic Woman. You can also load your own Mixamo-compatible `.glb` file. |
+| **3D avatars** | Seven built in: Remy, Girl, Vanguard Boy, Casual Boy, Cyber Bot, Expressive Bot and Realistic Woman. |
 | **Natural motion** | Ten animations, including drinking water, stretching, standing up and eye break. Breathing, weight shifts and glances run on top, so the avatar never freezes. |
-| **Break reminders** | The avatar walks in with a reminder card. Choose **Done!** or **Remind me later**; timed breaks show a countdown. |
+| **Break reminders** | The avatar walks in with a reminder card. Choose **Done** or **Later**; timed breaks show a countdown. |
 | **Custom tasks** | Add your own reminders, or edit the title, message, interval, duration and animation of any built-in one. |
+| **End of the day** | A heads-up 10 minutes before your shift ends. Then the sun goes down over your screen and the avatar walks past with a laptop bag and your breaks for the day. Ask for 30 more minutes, or say bye. |
+| **Calendar** | Add meetings, calls, tasks and birthdays, once or repeating. jojo reminds you on time, even outside your shift or while breaks are paused. Indian festivals and holidays are already in it. |
+| **Google Calendar** (optional, preview) | See your Google events next to jojo's, and copy the reminders you choose to Google. Until Google finishes its review of the app, only invited accounts can connect. |
+| **Festivals and seasons** | The avatar and the app change with winter, spring, summer, monsoon and autumn, and dress up for Christmas, New Year, Lohri, Makar Sankranti, Republic Day, Holi, Independence Day and Diwali. |
+| **Weather** (optional) | The temperature on the dashboard, and a theme that follows the real sky: sun, clouds, rain, thunderstorms, snow and night. |
+| **Top bar** | Prefer something smaller? Reminders can open as a small bar at the top of the screen instead of the avatar. |
 | **Stays out of the way** | Transparent window you can drag, resize and snap to corners. Clicks beside the avatar go to the app behind it. |
 | **Working hours** | Reminders run for 9h 30m from your 3T punch-in, or from your first login of the day in Manual mode. You can change today's hours, or mark today as a half day or short leave. Reminders missed while you are away are dropped, not queued. |
 | **3T attendance** (optional) | Today's punches, a shift countdown and monthly history. Syncs when you start the app or unlock the PC, at a limited rate. |
@@ -78,6 +84,12 @@ sudo apt remove jojo
 
 ### Overview
 ![Overview with shift countdown, completion rate and habit chart](docs/screenshots/overview.png)
+
+### Calendar
+![Calendar with festivals, Google Calendar events and upcoming reminders](docs/screenshots/calendar.png)
+
+### Festivals and weather
+![The Overview at Christmas, on Diwali, on Independence Day and during a thunderstorm](docs/screenshots/themes.png)
 
 ### Reminders
 ![Reminder list with interval sliders and spoken messages](docs/screenshots/reminders.png)
@@ -95,7 +107,7 @@ sudo apt remove jojo
 
 ## Privacy
 
-Reminders, settings and history stay on your machine in SQLite. There is no tracking and no account is needed. jojo contacts the 3T server only if you link a 3T attendance account.
+Reminders, calendar events, settings and history stay on your machine in SQLite. There is no tracking and no account is needed. jojo contacts the 3T server only if you link a 3T attendance account. Once a day it downloads Google's public calendar of Indian holidays; nothing about you is sent. It also checks GitHub for new versions. Weather is off until you turn it on: jojo then asks Open-Meteo, aviationweather.gov and OpenStreetMap about your location, rounded to about 1 km, or about the city you pick. If you connect Google Calendar, jojo reads its events to show them, without storing them, and sends only the reminders you choose. The sign-in is kept encrypted on your PC.
 
 ## Support the project
 
@@ -164,7 +176,7 @@ The five reminder actions (drink water, stretch, stand up, posture check, eye br
 blender -b -P scripts/blender/build_all_avatars.py -- girl boy woman xbot boy-casual
 ```
 
-Source rigs (`Michelle.glb`, `Soldier-clean.glb`, `Woman_01-rigged.glb`) are kept in `scripts/blender/sources/`; boy-casual also needs the local `new-avatar-content/` folder. The woman's skin weights are cleaned by `scripts/blender/weight_cleanup.py`, which removes weights on bones far from each vertex (that is what pulled her jacket into spikes). The robot is not rebuilt: a Blender re-export breaks its rig, so its actions are posed at runtime in `src/renderer/src/avatar/scene/boneOverlay.ts`, and its stand-up is blended from its sit and stand poses in `GltfCharacter.tsx`.
+Source rigs (`Michelle.glb`, `Soldier-clean.glb`, `Woman_01-rigged.glb`) are kept in `scripts/blender/sources/`; boy-casual also needs the local `new-avatar-content/` folder. The woman is built separately by `scripts/woman/` from the local `new-avatar-content - 2/` folder, with expressions of her own. The robot is not rebuilt: a Blender re-export breaks its rig, so its actions are posed at runtime in `src/renderer/src/avatar/scene/boneOverlay.ts`, and its stand-up is blended from its sit and stand poses in `GltfCharacter.tsx`.
 
 To check a change, run `npm run preview:web` and open `avatar.html?avatar=<id>`; `window.__pixelmateDemo.avatar.play('drinking')` plays a state.
 

@@ -2,10 +2,23 @@ import { BrowserWindow, app, nativeTheme, screen } from 'electron'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { SIZE_PRESETS } from '@shared/defaults'
-import type { Corner, SizePreset } from '@shared/types'
+import { getAvatarDefinition } from '@shared/avatars'
+import { planWalk, walkedShare } from '@shared/gait'
+import { IPC } from '@shared/ipc'
+import type { Corner, ScreenEffect, SizePreset, WalkMotion } from '@shared/types'
 import { getSettings, updateSettings } from './db'
+import { startEffect, stopEffect } from './effect'
+import { currentSeason } from './festivals'
+import { freshenWeather } from './weather'
 
 const MARGIN = 24
+/** The sleigh and its reindeer need this many avatar widths. */
+const SLEIGH_WIDTHS = 2.1
+/** How far above the ground the sleigh comes in, in pixels. */
+const FLIGHT_HEIGHT = 300
+
+/** Santa's sleigh is out, so the avatar window is wide. */
+let santaOut = false
 
 let avatarWindow: BrowserWindow | null = null
 let settingsWindow: BrowserWindow | null = null
@@ -46,7 +59,8 @@ function baseWindowOptions(): Electron.BrowserWindowConstructorOptions {
 }
 
 function fitAvatarSize(preset: SizePreset, area: Electron.Rectangle): { width: number; height: number } {
-  const base = SIZE_PRESETS[preset]
+  const { width, height } = SIZE_PRESETS[preset]
+  const base = { width: santaOut ? width * SLEIGH_WIDTHS : width, height }
   const maxW = Math.max(200, area.width - MARGIN * 2)
   const maxH = Math.max(300, area.height - MARGIN * 2)
   const ratio = Math.min(1, maxW / base.width, maxH / base.height)
@@ -137,6 +151,8 @@ export function createAvatarWindow(): BrowserWindow {
     }
   })
 
+  avatarWindow.on('hide', () => stopEffect())
+
   avatarWindow.on('blur', () => {
     if (avatarWindow && avatarWindow.isVisible() && getSettings().alwaysOnTop) {
       avatarWindow.setAlwaysOnTop(true, 'screen-saver')
@@ -192,6 +208,8 @@ export function createSettingsWindow(): BrowserWindow {
   })
 
   settingsWindow.once('ready-to-show', () => settingsWindow?.show())
+  // Coming back to the dashboard brings the sky up to date.
+  settingsWindow.on('focus', () => freshenWeather())
   settingsWindow.on('closed', () => {
     settingsWindow = null
   })
@@ -227,8 +245,16 @@ export function setAlwaysOnTop(value: boolean): void {
   applyAlwaysOnTop(win, value)
 }
 
+/** After a reminder the hidden window is still past the edge of the screen, where the avatar walked off. */
+function bringHome(win: BrowserWindow): void {
+  const { sizePreset, position, corner } = getSettings()
+  const size = fitAvatarSize(sizePreset, screen.getPrimaryDisplay().workArea)
+  win.setBounds({ ...(position ? clampToDisplays(position.x, position.y, size) : cornerPosition(corner, size)), ...size })
+}
+
 export function showAvatar(): void {
   const win = getAvatarWindow() ?? createAvatarWindow()
+  if (!win.isVisible()) bringHome(win)
   win.showInactive()
   applyAlwaysOnTop(win, getSettings().alwaysOnTop)
   setIgnoreMouse(true)
@@ -244,6 +270,9 @@ export type AvatarWalkDirection = 'left' | 'right'
 export type AvatarMotionPayload = {
   phase: 'enter' | 'stop' | 'exit' | 'hidden'
   direction?: AvatarWalkDirection
+  santa?: boolean
+  goingHome?: boolean
+  walk?: WalkMotion
 }
 
 let motionRun = 0
@@ -270,12 +299,15 @@ function slideWindowX(
   toX: number,
   fixedY: number,
   size: { width: number; height: number },
-  durationMs: number,
+  travel: number | WalkMotion,
   run: number,
-  fade?: 'in' | 'out'
+  fade?: 'in' | 'out',
+  /** Flying: glide down to `fixedY` when landing, climb away from it when leaving. */
+  flight?: { move: 'land' | 'climb'; height: number }
 ): Promise<void> {
   const fromX = win.getBounds().x
   const started = Date.now()
+  const durationMs = typeof travel === 'number' ? travel : travel.durationMs
   stopMotionTimer()
   return new Promise((resolve) => {
     const finish = (): void => {
@@ -291,12 +323,16 @@ function slideWindowX(
         finish()
         return
       }
-      const progress = Math.min(1, (Date.now() - started) / durationMs)
+      const elapsed = Date.now() - started
+      const progress = Math.min(1, elapsed / durationMs)
+      // The sleigh glides; feet need a steady pace.
+      const share = typeof travel === 'number' ? easeInOut(progress) : walkedShare(elapsed, travel)
       if (fade === 'in') win.setOpacity(Math.min(1, progress * 4))
       if (fade === 'out') win.setOpacity(Math.max(0, 1 - progress * 1.5))
+      const lift = flight ? flight.height * (flight.move === 'land' ? 1 - progress : progress) ** 2 : 0
       win.setBounds({
-        x: Math.round(fromX + (toX - fromX) * easeInOut(progress)),
-        y: fixedY,
+        x: Math.round(fromX + (toX - fromX) * share),
+        y: Math.round(fixedY - lift),
         width: size.width,
         height: size.height
       })
@@ -339,6 +375,11 @@ function edgeGeometry(win: BrowserWindow): {
   }
 }
 
+/** The flight stays on its own screen, even when another monitor sits above it. */
+function flightHeight(groundY: number, area: Electron.Rectangle): number {
+  return Math.max(0, Math.min(FLIGHT_HEIGHT, groundY - area.y))
+}
+
 /**
  * With more than one monitor, "off screen" on one side can be the middle of the
  * next monitor. Then the avatar fades in and out at the corner instead of walking
@@ -354,32 +395,53 @@ export function onAnotherScreen(rect: Electron.Rectangle, others: Pick<Electron.
   )
 }
 
+/** The avatar crosses the screen at its own walking pace. */
+function walkFor(distance: number, windowHeight: number): WalkMotion {
+  const { modelSource, avatarChoice } = getSettings()
+  const speed = modelSource === 'bundled' ? getAvatarDefinition(avatarChoice).walkSpeed : 2
+  return planWalk(distance, speed, windowHeight)
+}
+
 export async function showReminderAtEdge(
-  sendMotion: (payload: AvatarMotionPayload) => void
+  sendMotion: (payload: AvatarMotionPayload) => void,
+  /** The end of the shift: the avatar itself, with its bag, to the middle of the screen. */
+  goingHome?: { effects: ScreenEffect[] }
 ): Promise<AvatarWalkDirection | null> {
   const win = getAvatarWindow() ?? createAvatarWindow()
   const run = ++motionRun
   cancelMotion()
+  const settings = getSettings()
+  santaOut = !goingHome && settings.festiveAvatar && currentSeason().festival === 'christmas'
+  const santa = santaOut
   const geometry = edgeGeometry(win)
   // Come in from the outer edge of the screen: the side with no monitor next to it.
   const leftFree = geometry.startLeftX !== geometry.leftX
   const rightFree = geometry.startRightX !== geometry.rightX
-  const leftToRight = leftFree === rightFree ? Math.random() < 0.5 : leftFree
+  const leftToRight = leftFree === rightFree ? Boolean(goingHome) || Math.random() < 0.5 : leftFree
   const direction: AvatarWalkDirection = leftToRight ? 'right' : 'left'
   const startX = leftToRight ? geometry.startLeftX : geometry.startRightX
-  const endX = leftToRight ? geometry.rightX : geometry.leftX
-
   const fadeIn = startX === geometry.leftX || startX === geometry.rightX
+  const area = reminderDisplay(win).workArea
+  const corner = leftToRight ? geometry.rightX : geometry.leftX
+  const endX = goingHome ? Math.round(area.x + (area.width - geometry.size.width) / 2) : corner
+  const flight = santa ? ({ move: 'land', height: flightHeight(geometry.bottomY, area) } as const) : undefined
 
   win.setOpacity(fadeIn ? 0 : 1)
-  win.setBounds({ x: startX, y: geometry.bottomY, width: geometry.size.width, height: geometry.size.height })
+  win.setBounds({
+    x: startX,
+    y: geometry.bottomY - (flight?.height ?? 0),
+    width: geometry.size.width,
+    height: geometry.size.height
+  })
+  startEffect(area, goingHome?.effects)
   win.showInactive()
-  applyAlwaysOnTop(win, getSettings().alwaysOnTop)
+  applyAlwaysOnTop(win, settings.alwaysOnTop)
   setIgnoreMouse(true)
-  sendMotion({ phase: 'enter', direction })
-  await slideWindowX(win, endX, geometry.bottomY, geometry.size, fadeIn ? 3400 : 4200, run, fadeIn ? 'in' : undefined)
+  const walk = santa ? undefined : walkFor(endX - startX, geometry.size.height)
+  sendMotion({ phase: 'enter', direction, santa, walk, goingHome: Boolean(goingHome) })
+  await slideWindowX(win, endX, geometry.bottomY, geometry.size, walk ?? (fadeIn ? 3400 : 4200), run, fadeIn ? 'in' : undefined, flight)
   if (run !== motionRun) return null
-  sendMotion({ phase: 'stop', direction })
+  sendMotion({ phase: 'stop', direction, santa })
   return direction
 }
 
@@ -401,26 +463,37 @@ export async function leaveAvatarAtEdge(sendMotion: (payload: AvatarMotionPayloa
   const fadeOut = exitX === geometry.leftX || exitX === geometry.rightX
   const longWalk = exitLeft !== nearLeft
 
-  sendMotion({ phase: 'exit', direction })
-  await slideWindowX(win, exitX, bounds.y, geometry.size, longWalk ? 3600 : 1800, run, fadeOut ? 'out' : undefined)
+  const flight = santaOut ? ({ move: 'climb', height: flightHeight(bounds.y, area) } as const) : undefined
+  const walk = santaOut ? undefined : walkFor(exitX - bounds.x, geometry.size.height)
+
+  sendMotion({ phase: 'exit', direction, santa: santaOut, walk })
+  await slideWindowX(win, exitX, bounds.y, geometry.size, walk ?? (longWalk ? 3600 : 2600), run, fadeOut ? 'out' : undefined, flight)
   if (run !== motionRun) return
   win.hide()
   win.setOpacity(1)
+  if (santaOut) {
+    // Back to the avatar's own window for previews and the tray.
+    santaOut = false
+    const size = fitAvatarSize(getSettings().sizePreset, area)
+    win.setBounds({ ...cornerPosition(getSettings().corner, size, area), ...size })
+  }
   sendMotion({ phase: 'hidden' })
 }
 
 export function toggleAvatar(): boolean {
   const win = getAvatarWindow()
-  if (!win) {
-    createAvatarWindow()
+  if (!win?.isVisible()) {
+    showAvatar()
     return true
   }
-  if (win.isVisible()) {
-    win.hide()
-    return false
-  }
-  win.showInactive()
-  return true
+  // Also stops a walk that is under way.
+  motionRun++
+  cancelMotion()
+  win.hide()
+  win.setOpacity(1)
+  santaOut = false
+  win.webContents.send(IPC.avatarMotion, { phase: 'hidden' } satisfies AvatarMotionPayload)
+  return false
 }
 
 export function applySizePreset(preset: SizePreset): void {
@@ -486,7 +559,7 @@ export function startDrag(point: { x: number; y: number }): void {
 
 export function startResize(point: { x: number; y: number }): void {
   const win = getAvatarWindow()
-  if (!win) return
+  if (!win || santaOut) return
   const bounds = win.getBounds()
   const anchor = { right: bounds.x + bounds.width, top: bounds.y }
   const start = { x: point.x, y: point.y }

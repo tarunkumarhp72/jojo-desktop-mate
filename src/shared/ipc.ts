@@ -16,6 +16,22 @@ export const IPC = {
   remindersFired: 'reminders:fired',
   remindersStatusChanged: 'reminders:status-changed',
 
+  calendarGet: 'calendar:get',
+  calendarSave: 'calendar:save',
+  calendarRemove: 'calendar:remove',
+  calendarClearMissed: 'calendar:clear-missed',
+  calendarConnectGoogle: 'calendar:connect-google',
+  calendarCancelGoogle: 'calendar:cancel-google',
+  calendarDisconnectGoogle: 'calendar:disconnect-google',
+  calendarGoogleEvents: 'calendar:google-events',
+  calendarOpenInGoogle: 'calendar:open-in-google',
+  calendarChanged: 'calendar:changed',
+
+  weatherGet: 'weather:get',
+  weatherSearch: 'weather:search',
+  weatherOpenSettings: 'weather:open-settings',
+  weatherChanged: 'weather:changed',
+
   statsGet: 'stats:get',
   statsChanged: 'stats:changed',
   statsClear: 'stats:clear',
@@ -30,28 +46,18 @@ export const IPC = {
   shiftChanged: 'shift:changed',
 
   windowIgnoreMouse: 'window:ignore-mouse',
-  windowAlwaysOnTop: 'window:always-on-top',
   windowDragStart: 'window:drag-start',
   windowDragEnd: 'window:drag-end',
   windowResizeStart: 'window:resize-start',
   windowResizeEnd: 'window:resize-end',
-  windowSizePreset: 'window:size-preset',
   windowCorner: 'window:corner',
   windowSnap: 'window:snap',
   windowHide: 'window:hide',
-  windowShow: 'window:show',
 
   appOpenSettings: 'app:open-settings',
-  appQuit: 'app:quit',
-  appReload: 'app:reload',
   appVersion: 'app:version',
 
-  modelInfo: 'model:info',
-  modelPick: 'model:pick',
-  modelBundled: 'model:bundled',
-  modelProcedural: 'model:procedural',
   modelLoadBytes: 'model:load-bytes',
-  modelChanged: 'model:changed',
 
   dataLocation: 'data:location',
 

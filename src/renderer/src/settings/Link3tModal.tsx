@@ -1,5 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { AppSettings, ShiftStatus } from '@shared/types'
+import type { AppSettings, Season, ShiftStatus } from '@shared/types'
+import { DialogScene } from './Christmas'
+import { FestivalDialogScene } from './Festival'
+import { faceFor } from '../lib/face'
 import { Button, Card, Icon, TextField, cleanIpcError } from './ui'
 import type { DeskData } from './useDeskData'
 
@@ -12,11 +15,13 @@ function formatClock(ms: number): string {
 export function Link3tModal({
   data,
   settings,
+  season,
   manualOpen = false,
   onManualClose
 }: {
   data: DeskData
   settings: AppSettings
+  season: Season
   manualOpen?: boolean
   onManualClose?: () => void
 }) {
@@ -85,18 +90,20 @@ export function Link3tModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]"
+      className="pm-dialog-shade fixed inset-0 z-50 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-modal-title"
     >
-      <Card className="w-full max-w-[440px] p-6 shadow-2xl">
+      <Card className="pm-dialog w-full max-w-[440px] p-6 shadow-2xl">
+        {season.festival === 'christmas' ? (
+          <DialogScene face={faceFor(settings, season)} />
+        ) : (
+          <FestivalDialogScene festival={season.festival ?? season.name} face={faceFor(settings, season)} />
+        )}
         {step === 'name' ? (
           <form onSubmit={(e) => void handleSaveName(e)}>
             <div className="flex items-start gap-3">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.06] text-sand-100 ring-1 ring-inset ring-white/10">
-                <Icon name="person" />
-              </div>
               <div>
                 <h2 id="onboarding-modal-title" className="font-display text-[length:var(--fs-modal)] font-semibold text-sand-100">
                   Name your desktop buddy
