@@ -1,5 +1,6 @@
 import type { AppSettings, Corner, ReminderStyle, SizePreset, TopBarPosition } from '@shared/types'
 import { bridge } from '../../lib/bridge'
+import { faceFor } from '../../lib/face'
 import { Button, Card, PanelHeader, Row, Segmented, TextField, Toggle } from '../ui'
 import type { DeskData } from '../useDeskData'
 import { AvatarPicker } from './AvatarPicker'
@@ -51,11 +52,6 @@ const SPOTS: { value: TopBarPosition; label: string; place: string }[] = [
   { value: 'center', label: 'Top center', place: 'justify-center' },
   { value: 'right', label: 'Top right', place: 'justify-end' }
 ]
-
-/** The chosen avatar's face, the same picture the top bar uses. */
-function faceFor(settings: AppSettings): string {
-  return settings.modelSource === 'bundled' ? `./faces/${settings.avatarChoice}.webp` : './faces/custom.png'
-}
 
 /** A small screen showing what each style looks like, with the user's own avatar in it. */
 function StyleTile({
@@ -199,13 +195,11 @@ export function AvatarPanel({
   data: DeskData
   settings: AppSettings
 }) {
-  const model = data.model
-
   return (
     <>
       <PanelHeader
         title="Avatar"
-        description="How reminders appear, and the model, size and placement of the desktop character. The tray menu has the same options."
+        description="How reminders appear, and the character, its size and its place on the screen."
       />
 
       <ReminderStyleCard data={data} settings={settings} />
@@ -291,12 +285,25 @@ export function AvatarPanel({
             onChange={(showBubble) => void data.updateSettings({ showBubble })}
           />
         </Row>
-        <div className="h-px bg-white/5" />
-        <Row title="Ambient gestures" hint="Occasional waving, thinking and pacing while idle.">
+      </Card>
+
+      <Card className="mt-4">
+        <Row
+          title="Screen effects"
+          hint="Snow, kites, fireworks or petals over the screen while a reminder is up, and the sunset when your shift ends."
+        >
           <Toggle
-            checked={settings.idleAnimations}
-            label="Ambient gestures"
-            onChange={(idleAnimations) => void data.updateSettings({ idleAnimations })}
+            checked={settings.screenEffects}
+            label="Screen effects"
+            onChange={(screenEffects) => void data.updateSettings({ screenEffects })}
+          />
+        </Row>
+        <div className="h-px bg-white/5" />
+        <Row title="Festive avatar" hint="Santa at Christmas, a cap in winter, and a kite, dhol or flag on festival days.">
+          <Toggle
+            checked={settings.festiveAvatar}
+            label="Festive avatar"
+            onChange={(festiveAvatar) => void data.updateSettings({ festiveAvatar })}
           />
         </Row>
       </Card>
@@ -308,58 +315,6 @@ export function AvatarPanel({
           onChange={(avatarChoice) => void data.updateSettings({ avatarChoice, modelSource: 'bundled' })}
         />
       </div>
-
-      <Card className="mt-4 p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-[length:var(--fs-title)] font-semibold text-sand-100">3D model</h2>
-            <p className="mt-1 text-[length:var(--fs-hint)] text-sand-500">
-              Drop in any humanoid GLB and jojo will retarget it to the built-in animation set.
-            </p>
-          </div>
-          <span className="rounded-md bg-mint-400/10 px-2.5 py-1 text-[length:var(--fs-micro)] font-semibold uppercase tracking-wider text-mint-300">
-            {model?.source ?? 'procedural'}
-          </span>
-        </div>
-
-        <div className="mt-3 flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] px-3.5 py-3">
-          <div className="min-w-0">
-            <p className="truncate text-[length:var(--fs-body)] font-medium text-sand-100">{model?.name ?? '—'}</p>
-            <p className="mt-0.5 text-[length:var(--fs-micro)] text-sand-500">
-              {model?.error
-                ? model.error
-                : model?.source === 'procedural'
-                  ? 'Shaded procedural human — works with zero downloads.'
-                  : 'Loaded from disk.'}
-            </p>
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <Button variant="solid" size="sm" onClick={() => void data.pickModel()}>
-              Choose .glb
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => void data.useBundledModel()}>
-              Bundled
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => void data.useProceduralModel()}>
-              Demo human
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-3 grid gap-2 text-[length:var(--fs-micro)] leading-relaxed text-sand-500">
-          <p>
-            <span className="font-semibold text-sand-300">Bundled</span> expects a file at{' '}
-            <code className="rounded bg-white/[0.06] px-1 py-0.5 text-[length:var(--fs-micro)] text-sand-200">
-              src/renderer/public/models/character.glb
-            </code>
-            . Any Mixamo / Ready Player Me humanoid works; it is scaled to 1.78 m automatically.
-          </p>
-          <p>
-            Animation clips are matched by name: idle, walk, drink, stretch, stand, talk, happy,
-            think, sit, wave. Missing clips fall back to idle, so the app never breaks on a new model.
-          </p>
-        </div>
-      </Card>
     </>
   )
 }

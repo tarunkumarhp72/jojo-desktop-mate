@@ -19,7 +19,10 @@ files:
   - package.json
   - '!**/*.map'
   # C source, only needed to compile better-sqlite3.
-  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/better-sqlite3/{deps,src,build}/**'
+  - '!node_modules/node-addon-api/**'
+  # The bundled copies for browsers; Node loads js-yaml/lib.
+  - '!node_modules/js-yaml/dist/**'
 
 # Chromium's own menus and dialogs; jojo's text is English.
 electronLanguages:

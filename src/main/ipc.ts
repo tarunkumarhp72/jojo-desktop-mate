@@ -1,17 +1,15 @@
-import { BrowserWindow, app, clipboard, ipcMain, nativeTheme } from 'electron'
+import { BrowserWindow, app, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { IPC } from '@shared/ipc'
 import type {
   AppSettings,
+  CalendarEventInput,
   Corner,
   DayType,
-  ModelInfo,
   NewReminderInput,
-  PixelmateApi,
   Reminder,
   ReminderAction,
   ReminderFire,
   ReminderId,
-  SizePreset,
   AvatarState
 } from '@shared/types'
 import {
@@ -27,8 +25,13 @@ import {
   updateSettings
 } from './db'
 import { applyLaunchAtLogin, ensureAutoStart } from './autostart'
+import { acknowledgeEvent, calendarState, clearMissed, googleEvents, openInGoogle, publish, removeEvent, saveEvent, startCalendar } from './calendar'
+import { cancelGoogle, connectGoogle, disconnectGoogle } from './google'
 import { engine } from './reminders'
 import { shiftService } from './shift'
+import { acknowledgeShiftEnd, startShiftEnd } from './shift-end'
+import { startEffect, stopEffect } from './effect'
+import { freshenWeather, refreshWeather, searchPlaces, startWeather, weatherState } from './weather'
 import { refreshTray } from './tray'
 import { checkForUpdate, downloadUpdate, installUpdate, startUpdater, updateState } from './updater'
 import { hideTopBar, openTopBar, placeTopBar, prepareTopBar, shapeTopBar } from './topbar'
@@ -49,7 +52,7 @@ import {
   startDrag,
   startResize
 } from './windows'
-import { loadModelBytes, modelInfo, pickModelFile, useBundled, useProcedural } from './model'
+import { loadModelBytes } from './model'
 
 function broadcast(channel: string, payload: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -78,6 +81,8 @@ function settingsChanged(next: AppSettings, patch: Partial<AppSettings>): void {
       })
     }
   }
+  if (patch.screenEffects === false) stopEffect()
+  if ('weatherEnabled' in patch || 'weatherPlace' in patch) void refreshWeather(true)
   if ('topBarPosition' in patch) placeTopBar()
   if (patch.reminderStyle === 'topbar') {
     prepareTopBar()
@@ -124,6 +129,8 @@ export function registerIpc(): void {
     return status
   })
   ipcMain.handle(IPC.remindersAck, (_event, action: ReminderAction) => {
+    if (acknowledgeShiftEnd(action.reminderId, action.action)) return
+    if (acknowledgeEvent(action.reminderId, action.action)) return
     engine.acknowledge(action.reminderId, action.action)
     broadcast(IPC.statsChanged, getStats())
   })
@@ -134,6 +141,31 @@ export function registerIpc(): void {
     if (!reminder) return
     engine.fireReminder(reminder, true)
   })
+
+  /* ------------------------------------------------------------- calendar */
+  ipcMain.handle(IPC.calendarGet, () => calendarState())
+  ipcMain.handle(IPC.calendarSave, (_event, input: CalendarEventInput) => saveEvent(input))
+  ipcMain.handle(IPC.calendarRemove, (_event, id: number) => removeEvent(id))
+  ipcMain.handle(IPC.calendarClearMissed, () => clearMissed())
+  ipcMain.handle(IPC.calendarConnectGoogle, async () => {
+    await connectGoogle()
+    // The browser is in front now.
+    createSettingsWindow()
+    return publish()
+  })
+  ipcMain.handle(IPC.calendarGoogleEvents, (_event, from: string, to: string) => googleEvents(from, to))
+  ipcMain.handle(IPC.calendarOpenInGoogle, (_event, id: number) => openInGoogle(id))
+  ipcMain.handle(IPC.calendarCancelGoogle, () => cancelGoogle())
+  ipcMain.handle(IPC.calendarDisconnectGoogle, async () => {
+    await disconnectGoogle()
+    return publish()
+  })
+
+  /* -------------------------------------------------------------- weather */
+  ipcMain.handle(IPC.weatherGet, () => weatherState())
+  ipcMain.handle(IPC.weatherSearch, (_event, name: string) => searchPlaces(name))
+  ipcMain.on(IPC.weatherOpenSettings, () => void shell.openExternal('ms-settings:privacy-location'))
+  startWeather((state) => broadcast(IPC.weatherChanged, state))
 
   ipcMain.handle(IPC.statsGet, () => getStats())
   ipcMain.handle(IPC.statsClear, () => {
@@ -162,15 +194,12 @@ export function registerIpc(): void {
 
   /* --------------------------------------------------------------- window */
   ipcMain.on(IPC.windowIgnoreMouse, (_event, ignore: boolean) => setIgnoreMouse(ignore))
-  ipcMain.on(IPC.windowAlwaysOnTop, (_event, value: boolean) => setAlwaysOnTop(value))
   ipcMain.on(IPC.windowDragStart, (_event, point: { x: number; y: number }) => startDrag(point))
   ipcMain.on(IPC.windowDragEnd, () => endPointerSession())
   ipcMain.on(IPC.windowResizeStart, (_event, point: { x: number; y: number }) => startResize(point))
   ipcMain.on(IPC.windowResizeEnd, () => endPointerSession())
-  ipcMain.on(IPC.windowSizePreset, (_event, preset: SizePreset) => applySizePreset(preset))
   ipcMain.on(IPC.windowCorner, (_event, corner: Corner) => moveToCorner(corner))
   ipcMain.on(IPC.windowSnap, () => snapToCorner())
-  ipcMain.on(IPC.windowShow, () => showAvatar())
   ipcMain.on(IPC.windowHide, () => hideAvatar())
   ipcMain.on(IPC.windowLeave, () => {
     void leaveAvatarAtEdge((payload) => avatarSend(IPC.avatarMotion, payload))
@@ -179,23 +208,12 @@ export function registerIpc(): void {
   /* ------------------------------------------------------------------ app */
   ipcMain.handle(IPC.appVersion, () => app.getVersion())
   ipcMain.on(IPC.appOpenSettings, () => createSettingsWindow())
-  ipcMain.on(IPC.appQuit, () => {
-    app.quit()
-  })
-  ipcMain.on(IPC.appReload, () => {
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.reload()
-  })
 
   /* ---------------------------------------------------------------- model */
-  ipcMain.handle(IPC.modelInfo, () => modelInfo())
-  ipcMain.handle(IPC.modelPick, () => pickModelFile())
-  ipcMain.handle(IPC.modelBundled, () => useBundled())
-  ipcMain.handle(IPC.modelProcedural, () => useProcedural())
   ipcMain.handle(IPC.modelLoadBytes, () => loadModelBytes())
 
   /* ----------------------------------------------------------------- data */
   ipcMain.handle(IPC.dataLocation, () => dbPath())
-  ipcMain.on('data:copy-path', () => clipboard.writeText(dbPath()))
 
   /* -------------------------------------------------------------- avatar */
   ipcMain.on(IPC.avatarPlay, (_event, payload: { state: AvatarState; message?: string }) => {
@@ -230,22 +248,27 @@ export function registerIpc(): void {
     }
     void openTopBar(IPC.topBarPreview, sample)
   })
-  ipcMain.on(IPC.topBarClosed, () => hideTopBar())
+  ipcMain.on(IPC.topBarClosed, () => {
+    hideTopBar()
+    stopEffect()
+  })
   ipcMain.on(IPC.topBarShape, (_event, rect: Electron.Rectangle) => shapeTopBar(rect))
   if (getSettings().reminderStyle === 'topbar') prepareTopBar()
 
   /* -------------------------------------------------------------- events */
   engine.start((event) => {
     if (event.type === 'fire') {
+      freshenWeather()
       const payload = event.payload
       if (getSettings().reminderStyle === 'topbar') {
-        void openTopBar(IPC.remindersFired, payload).then(() =>
+        void openTopBar(IPC.remindersFired, payload).then(() => {
+          startEffect(screen.getPrimaryDisplay().workArea, payload.shiftEnd?.effects)
           broadcast(IPC.remindersStatusChanged, engine.status())
-        )
+        })
         return
       }
       void (async (): Promise<void> => {
-        const entered = await showReminderAtEdge((motion) => avatarSend(IPC.avatarMotion, motion))
+        const entered = await showReminderAtEdge((motion) => avatarSend(IPC.avatarMotion, motion), payload.shiftEnd)
         if (!entered) return
         avatarSend(IPC.remindersFired, payload)
         broadcast(IPC.remindersStatusChanged, engine.status())
@@ -255,20 +278,16 @@ export function registerIpc(): void {
       broadcast(IPC.statsChanged, getStats())
     } else {
       broadcast(IPC.remindersStatusChanged, event.payload)
+      refreshTray()
     }
   })
+
+  startShiftEnd()
+  startCalendar((state) => broadcast(IPC.calendarChanged, state))
 
   shiftService.on('change', (status) => {
     broadcast(IPC.shiftChanged, status)
     broadcast(IPC.remindersStatusChanged, engine.status())
   })
   shiftService.start()
-}
-
-export function sendToAvatar(channel: string, payload: unknown): void {
-  avatarSend(channel, payload)
-}
-
-export function notifyModel(info: ModelInfo): void {
-  broadcast(IPC.modelChanged, info)
 }

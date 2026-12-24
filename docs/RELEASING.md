@@ -14,7 +14,7 @@ The 3T API key is not in git. Put it in `.env.local` in the project folder (git 
 JOJO_3T_API_KEY=<the key>
 ```
 
-`.env.example` shows the format. A build without the key stops with an error, so a release can never ship without it.
+`JOJO_GOOGLE_CLIENT_ID` and `JOJO_GOOGLE_CLIENT_SECRET` go in the same file; without them the build works, but has no Google Calendar button. `.env.example` shows the format. A build without the key stops with an error, so a release can never ship without it.
 
 ## Each release
 

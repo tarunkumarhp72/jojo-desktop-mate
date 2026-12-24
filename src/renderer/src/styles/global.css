@@ -263,7 +263,7 @@ html[data-theme='light'] .pm-shimmer {
   background-size: 200% 100%;
 }
 
-.pm-settings-root {
+:is(.pm-settings-root, .pm-dialog-shade, [data-radix-popper-content-wrapper]) {
   --fs-micro: 10.5px;
   --fs-hint: 11.5px;
   --fs-body: 12px;
@@ -274,7 +274,7 @@ html[data-theme='light'] .pm-shimmer {
 }
 
 @media (min-width: 1200px) {
-  .pm-settings-root {
+  :is(.pm-settings-root, .pm-dialog-shade, [data-radix-popper-content-wrapper]) {
     --fs-micro: 11.5px;
     --fs-hint: 12.5px;
     --fs-body: 13px;
@@ -379,4 +379,151 @@ html[data-theme='light'] .pm-shimmer {
 
 .tb-light .tb-chip:hover {
   filter: brightness(0.92);
+}
+
+/* Winter: the snowman card on the dashboard */
+.pm-snow-scene {
+  background: linear-gradient(#16243b, #2b4263);
+}
+.pm-snow-hill-far {
+  fill: #3b5578;
+}
+.pm-snow-hill-near {
+  fill: #5a7699;
+}
+.pm-snow-ink {
+  color: #f2f7fd;
+}
+.pm-snow-done {
+  background: #ffffff;
+}
+.pm-snow-todo {
+  background: rgb(255 255 255 / 0.25);
+}
+
+html[data-theme='light'] .pm-snow-scene {
+  background: linear-gradient(#c3daf0, #e0edf8);
+}
+html[data-theme='light'] .pm-snow-hill-far {
+  fill: #d3e3f2;
+}
+html[data-theme='light'] .pm-snow-hill-near {
+  fill: #f6fafe;
+}
+html[data-theme='light'] .pm-snow-ink {
+  color: #17324f;
+}
+html[data-theme='light'] .pm-snow-done {
+  background: #2f6ca6;
+}
+html[data-theme='light'] .pm-snow-todo {
+  background: rgb(23 50 79 / 0.18);
+}
+
+.pm-snow-flake {
+  position: absolute;
+  top: -8px;
+  border-radius: 9999px;
+  background: #ffffff;
+  opacity: 0.85;
+  animation: pm-snow-fall linear infinite;
+}
+
+.pm-snowman-part {
+  animation: pm-snowman-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+@keyframes pm-snow-fall {
+  to {
+    transform: translate3d(18px, 148px, 0);
+  }
+}
+
+@keyframes pm-snowman-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pm-snow-flake,
+  .pm-snowman-part {
+    animation: none;
+  }
+  .pm-snow-flake {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- calendar */
+.pm-cal-meeting { --cal: #2f7fe0; --cal-ink: #9ccbff; }
+.pm-cal-call { --cal: #1f9d6b; --cal-ink: #8ee3bd; }
+.pm-cal-task { --cal: #8157d8; --cal-ink: #cdb8ff; }
+.pm-cal-birthday { --cal: #d6437f; --cal-ink: #ffb3cf; }
+.pm-cal-google { --cal: #0a8ca3; --cal-ink: #86dcea; }
+.pm-cal-other { --cal: #7b8190; --cal-ink: #cdd1da; }
+.pm-cal-holiday { --cal: #d97a08; --cal-ink: #ffcb85; }
+.pm-cal-festival { --cal: #a08c6a; --cal-ink: #dccdb1; }
+html[data-theme='light'] .pm-cal-meeting { --cal-ink: #174f95; }
+html[data-theme='light'] .pm-cal-call { --cal-ink: #0f5e3f; }
+html[data-theme='light'] .pm-cal-task { --cal-ink: #502f9c; }
+html[data-theme='light'] .pm-cal-birthday { --cal-ink: #97234f; }
+html[data-theme='light'] .pm-cal-google { --cal-ink: #07596a; }
+html[data-theme='light'] .pm-cal-other { --cal-ink: #454a55; }
+html[data-theme='light'] .pm-cal-holiday { --cal-ink: #8a4700; }
+html[data-theme='light'] .pm-cal-festival { --cal-ink: #665434; }
+
+.pm-cal-chip {
+  display: block;
+  min-width: 0;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--cal);
+  color: var(--cal-ink);
+  font-size: var(--fs-micro);
+  line-height: 1.3;
+}
+@media (min-width: 640px) {
+  .pm-cal-chip {
+    height: auto;
+    padding: 1px 5px 2px;
+    background: color-mix(in srgb, var(--cal) 18%, transparent);
+  }
+}
+.pm-cal-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--cal);
+}
+.pm-cal-selected {
+  background: color-mix(in srgb, var(--color-mint-400) 9%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--color-mint-400);
+}
+.pm-cal-grid > :nth-child(7n) {
+  border-right: 0;
+}
+.pm-cal-grid > :nth-last-child(-n + 7) {
+  border-bottom: 0;
+}
+
+/* Radix hides the bar of its lists; a long one should show that there is more. */
+.pm-select-list {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgb(128 128 140 / 0.55) transparent;
+}
+.pm-select-list::-webkit-scrollbar {
+  display: block !important;
+}
+
+/* A quiet button that may sit on top of the drawn sky. */
+.pm-over-scene {
+  background-color: rgb(20 24 32 / 0.72);
+}
+html[data-theme='light'] .pm-over-scene {
+  background-color: rgb(255 255 255 / 0.8);
 }

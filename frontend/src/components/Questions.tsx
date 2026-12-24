@@ -11,7 +11,11 @@ const QUESTIONS = [
   ],
   [
     'Where is my data kept?',
-    'In a local database on your PC. There is no tracking. jojo contacts the 3T server only if you link a 3T attendance account, which is optional.'
+    'In a local database on your PC, with no tracking. 3T attendance, weather and Google Calendar are optional and off until you turn them on. Weather looks up your location rounded to about 1 km. Once a day jojo downloads a public list of Indian holidays, and it checks GitHub for new versions.'
+  ],
+  [
+    'Can I turn off the snow, rain and fireworks?',
+    'Yes. Switch off Screen effects in Avatar settings. They appear while a reminder is up and when your shift ends, and clicks go through them to your work.'
   ],
   [
     'Does it start with my computer?',

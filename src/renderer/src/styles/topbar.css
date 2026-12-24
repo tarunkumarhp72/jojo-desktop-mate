@@ -1,0 +1,235 @@
+/* The reminder bar on festivals and in winter. The glass stays see-through under these colours. */
+:is(.tb-glass, .pm-bubble)[data-season='winter'] {
+  --tb-a: 120 168 220;
+  --tb-b: 170 200 232;
+  --tb-c: 255 255 255;
+}
+:is(.tb-glass, .pm-bubble)[data-season='christmas'] {
+  --tb-a: 214 48 60;
+  --tb-b: 24 128 82;
+  --tb-c: 247 203 82;
+  --tb-button: linear-gradient(180deg, #d0303d, #a81a27);
+}
+:is(.tb-glass, .pm-bubble)[data-season='new-year'] {
+  --tb-a: 84 104 224;
+  --tb-b: 236 176 48;
+  --tb-c: 239 93 132;
+  --tb-button: linear-gradient(180deg, #5166dc, #3647b8);
+}
+:is(.tb-glass, .pm-bubble)[data-season='lohri'] {
+  --tb-a: 226 84 31;
+  --tb-b: 240 160 40;
+  --tb-c: 170 34 50;
+  --tb-button: linear-gradient(180deg, #c44d1a, #a0370b);
+}
+:is(.tb-glass, .pm-bubble)[data-season='sankranti'] {
+  --tb-a: 28 132 206;
+  --tb-b: 250 196 62;
+  --tb-c: 240 120 90;
+  --tb-button: linear-gradient(180deg, #1c82cc, #0b69ad);
+}
+:is(.tb-glass, .pm-bubble):is([data-season='republic-day'], [data-season='independence-day']) {
+  --tb-a: 255 146 44;
+  --tb-b: 30 150 60;
+  --tb-c: 255 255 255;
+  --tb-button: linear-gradient(180deg, #1a8a48, #0f7337);
+}
+:is(.tb-glass, .pm-bubble)[data-season='spring'] {
+  --tb-a: 120 190 110;
+  --tb-b: 246 205 80;
+  --tb-c: 244 166 200;
+  --tb-button: linear-gradient(180deg, #3a873b, #2b692c);
+}
+:is(.tb-glass, .pm-bubble)[data-season='summer'] {
+  --tb-a: 240 150 50;
+  --tb-b: 255 208 90;
+  --tb-c: 255 236 170;
+  --tb-button: linear-gradient(180deg, #bd650b, #9c5106);
+}
+:is(.tb-glass, .pm-bubble)[data-season='monsoon'] {
+  --tb-a: 70 120 150;
+  --tb-b: 70 160 130;
+  --tb-c: 170 200 225;
+  --tb-button: linear-gradient(180deg, #217c6e, #136457);
+}
+:is(.tb-glass, .pm-bubble)[data-season='autumn'] {
+  --tb-a: 214 120 50;
+  --tb-b: 236 180 80;
+  --tb-c: 250 220 160;
+  --tb-button: linear-gradient(180deg, #bb5820, #97410f);
+}
+:is(.tb-glass, .pm-bubble)[data-season='diwali'] {
+  --tb-a: 130 60 170;
+  --tb-b: 240 170 50;
+  --tb-c: 226 80 110;
+  --tb-button: linear-gradient(180deg, #9a45c4, #6a2390);
+}
+:is(.tb-glass, .pm-bubble)[data-season='holi'] {
+  --tb-a: 236 70 145;
+  --tb-b: 50 150 236;
+  --tb-c: 246 200 50;
+  --tb-button: linear-gradient(180deg, #d23a80, #b01b60);
+}
+
+/* The avatar's speech bubble: the same colours, on white. */
+.pm-bubble[data-season] .pm-glass {
+  background: linear-gradient(110deg, rgb(var(--tb-a) / 0.26), rgb(var(--tb-c) / 0.1) 52%, rgb(var(--tb-b) / 0.26)), #fcfcfb;
+  border-color: rgb(var(--tb-a) / 0.45);
+}
+.pm-bubble[data-season] .pm-bubble-main {
+  background: var(--tb-button, #09090b);
+}
+.pm-bubble[data-season] .pm-bubble-main:hover {
+  filter: brightness(1.1);
+}
+.pm-bubble[data-season] .pm-bubble-tail {
+  border-color: rgb(var(--tb-a) / 0.45);
+}
+
+.tb-glass[data-season] {
+  --tb-muted: rgb(255 255 255 / 0.78);
+  --tb-flake: #ffffff;
+  --tb-sleigh: #ffd9a0;
+}
+.tb-glass.tb-light[data-season] {
+  --tb-muted: rgb(17 17 20 / 0.68);
+  --tb-flake: #7fa9c9;
+  --tb-sleigh: #a3202c;
+}
+/* Wide, soft washes that overlap: no edge shows in the middle. The colour drifts slowly. */
+.tb-festive {
+  background: linear-gradient(100deg, rgb(var(--tb-a) / 0.55), rgb(var(--tb-c) / 0.12) 50%, rgb(var(--tb-b) / 0.5));
+}
+.tb-festive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgb(var(--tb-c) / 0.22), rgb(var(--tb-a) / 0.2) 45%, rgb(var(--tb-b) / 0.3));
+  animation: tb-drift 5s ease-in-out infinite alternate;
+}
+.tb-light .tb-festive {
+  background: linear-gradient(100deg, rgb(var(--tb-a) / 0.3), rgb(var(--tb-c) / 0.16) 50%, rgb(var(--tb-b) / 0.28));
+}
+@keyframes tb-drift {
+  from {
+    opacity: 0;
+  }
+}
+.tb-glass[data-season]:not([data-season='winter']) .tb-primary {
+  color: #ffffff;
+  background: var(--tb-button);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.tb-glass[data-season]:not([data-season='winter']) .tb-primary:hover {
+  filter: brightness(1.08);
+}
+.tb-glass[data-season] .tb-face {
+  background: #e4ecf0;
+}
+
+/* ---- The moving picture at the right end ---- */
+.tb-scene {
+  position: absolute;
+  /* The ground stays at the bottom when the bar is low. */
+  bottom: 0;
+  right: 0;
+  width: 160px;
+  height: 120px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent 8%, #000000 48%);
+  pointer-events: none;
+}
+.tb-snow circle {
+  fill: var(--tb-flake);
+  animation: tb-snow 4.4s linear infinite;
+}
+@keyframes tb-snow {
+  50% {
+    transform: translate(5px, 64px);
+  }
+  to {
+    transform: translate(-1px, 130px);
+  }
+}
+.tb-sleigh {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 92px;
+  color: var(--tb-sleigh);
+  animation: tb-sleigh 6.5s ease-in-out infinite;
+}
+@keyframes tb-sleigh {
+  from {
+    transform: translate(-40px, 44px) rotate(-16deg);
+  }
+  45% {
+    transform: translate(48px, 10px) rotate(-7deg);
+  }
+  85%,
+  to {
+    transform: translate(172px, -4px) rotate(2deg);
+  }
+}
+.tb-rise {
+  animation: tb-rise 7s linear infinite;
+}
+@keyframes tb-rise {
+  from {
+    transform: translate(0, 140px);
+  }
+  50% {
+    transform: translate(5px, 48px);
+  }
+  to {
+    transform: translate(-3px, -46px);
+  }
+}
+.tb-sparks circle {
+  animation: tb-spark 2.4s ease-out infinite;
+}
+@keyframes tb-spark {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(7px, -58px) scale(0.5);
+  }
+}
+.tb-sway {
+  transform-origin: 80px 124px;
+  animation: tb-sway 2.8s ease-in-out infinite alternate;
+}
+.tb-sway-late {
+  animation-duration: 2.2s;
+  animation-delay: -1s;
+}
+@keyframes tb-sway {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(5deg) translateY(-4px);
+  }
+}
+/* The cloth ripples; the pole stands still because the shear starts at it. */
+.tb-flag {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: tb-flag 1.5s ease-in-out infinite alternate;
+}
+@keyframes tb-flag {
+  from {
+    transform: skewY(-3deg);
+  }
+  to {
+    transform: skewY(3.5deg) scaleX(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-festive::after,
+  .tb-scene * {
+    animation: none !important;
+  }
+}

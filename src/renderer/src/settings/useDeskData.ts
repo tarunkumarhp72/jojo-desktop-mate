@@ -3,7 +3,6 @@ import type {
   AppSettings,
   DayType,
   EngineStatus,
-  ModelInfo,
   NewReminderInput,
   Reminder,
   ReminderId,
@@ -18,7 +17,6 @@ export interface DeskData {
   stats: Stats | null
   status: EngineStatus | null
   shift: ShiftStatus | null
-  model: ModelInfo | null
   dbPath: string
   version: string
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>
@@ -34,10 +32,6 @@ export interface DeskData {
   setDayType: (type: DayType) => Promise<void>
   previewReminder: (id: ReminderId) => void
   play: (state: Parameters<typeof bridge.avatar.play>[0], message?: string) => void
-  refreshModel: () => Promise<void>
-  pickModel: () => Promise<void>
-  useBundledModel: () => Promise<void>
-  useProceduralModel: () => Promise<void>
   clearHistory: () => Promise<void>
 }
 
@@ -47,7 +41,6 @@ export function useDeskData(): DeskData {
   const [stats, setStats] = useState<Stats | null>(null)
   const [status, setStatus] = useState<EngineStatus | null>(null)
   const [shift, setShift] = useState<ShiftStatus | null>(null)
-  const [model, setModel] = useState<ModelInfo | null>(null)
   const [dbPath, setDbPath] = useState('')
   const [version, setVersion] = useState('1.0.0')
 
@@ -57,13 +50,12 @@ export function useDeskData(): DeskData {
     let alive = true
 
     void (async () => {
-      const [nextSettings, nextReminders, nextStats, nextStatus, nextShift, nextModel, path, ver] = await Promise.all([
+      const [nextSettings, nextReminders, nextStats, nextStatus, nextShift, path, ver] = await Promise.all([
         bridge.settings.get(),
         bridge.reminders.list(),
         bridge.stats.get(),
         bridge.reminders.status(),
         bridge.shift.status(),
-        bridge.model.info(),
         bridge.data.location(),
         bridge.app.version()
       ])
@@ -73,7 +65,6 @@ export function useDeskData(): DeskData {
       setStats(nextStats)
       setStatus(nextStatus)
       setShift(nextShift)
-      setModel(nextModel)
       setDbPath(path)
       setVersion(ver)
     })()
@@ -85,7 +76,6 @@ export function useDeskData(): DeskData {
     const offStats = bridge.stats.onChange(setStats)
     const offStatus = bridge.reminders.onStatus(setStatus)
     const offShift = bridge.shift.onChange(setShift)
-    const offModel = bridge.model.onChange(setModel)
 
     return () => {
       alive = false
@@ -93,7 +83,6 @@ export function useDeskData(): DeskData {
       offStats()
       offStatus()
       offShift()
-      offModel()
       for (const timer of pending.current.values()) window.clearTimeout(timer)
     }
   }, [])
@@ -165,23 +154,6 @@ export function useDeskData(): DeskData {
     bridge.avatar.play(state, message)
   }, [])
 
-  const refreshModel = useCallback(async () => {
-    setModel(await bridge.model.info())
-  }, [])
-
-  const pickModel = useCallback(async () => {
-    const next = await bridge.model.pickFile()
-    if (next) setModel(next)
-  }, [])
-
-  const useBundledModel = useCallback(async () => {
-    setModel(await bridge.model.useBundled())
-  }, [])
-
-  const useProceduralModel = useCallback(async () => {
-    setModel(await bridge.model.useProcedural())
-  }, [])
-
   const clearHistory = useCallback(async () => {
     setStats(await bridge.data.clearHistory())
   }, [])
@@ -192,7 +164,6 @@ export function useDeskData(): DeskData {
     stats,
     status,
     shift,
-    model,
     dbPath,
     version,
     updateSettings,
@@ -208,10 +179,6 @@ export function useDeskData(): DeskData {
     setDayType,
     previewReminder,
     play,
-    refreshModel,
-    pickModel,
-    useBundledModel,
-    useProceduralModel,
     clearHistory
   }
 }

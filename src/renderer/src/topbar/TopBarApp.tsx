@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
-import type { AppSettings } from '@shared/types'
 import { bridge } from '../lib/bridge'
+import { faceFor } from '../lib/face'
+import { lookOf } from '../lib/look'
+import { useCalendar } from '../lib/useCalendar'
+import { useWeather } from '../lib/useWeather'
+import { BarScene } from './Scene'
 import { useTopBar, type BarPhase } from './useTopBar'
 
 interface Box {
@@ -21,7 +25,7 @@ const BOX: Record<BarPhase, Box> = {
   closed: { width: 112, height: 30, radius: 15 },
   small: { width: 112, height: 30, radius: 15 },
   open: { width: 420, height: 120, radius: 30 },
-  counting: { width: 420, height: 120, radius: 30 },
+  counting: { width: 420, height: 88, radius: 30 },
   note: { width: 360, height: 60, radius: 30 }
 }
 
@@ -31,10 +35,6 @@ const CONTENT_IN: Transition = { duration: 0.24, ease: [0.2, 0.8, 0.2, 1], delay
 const CONTENT_OUT: Transition = { duration: 0.12, ease: 'easeIn' }
 
 const ANCHOR = { left: 'flex-start', center: 'center', right: 'flex-end' } as const
-
-function faceFor(settings: AppSettings): string {
-  return settings.modelSource === 'bundled' ? `./faces/${settings.avatarChoice}.webp` : './faces/custom.png'
-}
 
 /** The face, with a ring that drains while a timed break counts down. */
 function Face({ src, size, progress }: { src: string; size: number; progress: number | null }) {
@@ -117,6 +117,9 @@ function Layer({ id, children, className }: { id: string; children: React.ReactN
 export function TopBarApp() {
   const bar = useTopBar()
   const { settings, phase, fire } = bar
+  const { season } = useCalendar()
+  const { weather } = useWeather()
+  const look = lookOf(season, weather?.kind)
   const position = settings?.topBarPosition ?? 'center'
   const box = BOX[phase]
   const backdrop = useBackdrop()
@@ -161,13 +164,15 @@ export function TopBarApp() {
 
   if (!settings) return null
 
-  const face = faceFor(settings)
+  const face = faceFor(settings, season)
   const closed = phase === 'closed'
 
   return (
     <div className="flex h-full w-full items-start" style={{ justifyContent: ANCHOR[position], paddingInline: SIDE }}>
       <motion.div
         ref={pill}
+        data-season={look}
+        data-night={weather && !weather.day && !season.festival ? '' : undefined}
         role={phase === 'open' || phase === 'counting' ? 'alertdialog' : undefined}
         aria-label="jojo reminder"
         initial={{ ...BOX.closed, borderRadius: BOX.closed.radius, opacity: 0, scale: 0.6, y: -8 }}
@@ -193,11 +198,12 @@ export function TopBarApp() {
               ref={picture}
               aria-hidden
               className="pointer-events-none absolute left-0 top-0"
-              style={{ width: WINDOW.width, height: WINDOW.height, backgroundImage: `url(${backdrop.url})`, backgroundSize: '100% 100%' }}
+              style={{ width: '100vw', height: WINDOW.height, backgroundImage: `url(${backdrop.url})`, backgroundSize: '100% 100%' }}
             />
             <div aria-hidden className="tb-tint pointer-events-none absolute inset-0" />
           </>
         )}
+        <div aria-hidden className="tb-festive pointer-events-none absolute inset-0" />
         <AnimatePresence initial={false}>
           {phase === 'small' && (
             <Layer id="small" className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -206,16 +212,17 @@ export function TopBarApp() {
           )}
 
           {(phase === 'open' || phase === 'counting') && fire && (
-            <Layer id="open" className="absolute left-0 top-0 flex w-[420px] items-center gap-3.5 px-4 py-3.5">
+            <Layer id="open" className="absolute inset-y-0 left-0 flex w-[420px] items-center gap-3.5 px-4">
+              <BarScene look={look} storm={weather?.kind === 'storm'} />
               <Face src={face} size={52} progress={phase === 'counting' ? bar.remaining / Math.max(1, fire.durationSeconds) : null} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[11.5px] font-medium text-[color:var(--tb-muted)]">
-                  {phase === 'counting'
-                    ? `${bar.remaining}s left`
-                    : [bar.label, `every ${fire.intervalMinutes} min`].filter(Boolean).join(' · ')}
-                </p>
-                <p className="mt-0.5 line-clamp-2 text-[13.5px] font-semibold leading-snug">
-                  {phase === 'counting' ? 'Hold it there. I will count.' : fire.message}
+              <div className="relative min-w-0 flex-1 pr-[118px]">
+                {phase === 'open' && (
+                  <p className="truncate text-[11.5px] font-medium text-[color:var(--tb-muted)]">
+                    {[bar.label, fire.event ? fire.event.when : `every ${fire.intervalMinutes} min`].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+                <p className="mt-0.5 line-clamp-2 text-[13.5px] font-semibold tabular-nums leading-snug">
+                  {phase === 'counting' ? `Hold it there · ${bar.remaining}s left` : fire.message}
                 </p>
                 <div className="mt-2 flex gap-1.5">
                   {phase === 'counting' ? (
@@ -233,7 +240,7 @@ export function TopBarApp() {
                         onClick={bar.primary}
                         className="tb-primary rounded-full px-3.5 py-1 text-[12px] font-semibold transition"
                       >
-                        {bar.timed ? `Start ${fire.durationSeconds}s` : 'Done!'}
+                        {bar.timed ? `Start ${fire.durationSeconds}s` : fire.shiftEnd ? 'Bye!' : fire.event ? 'Got it' : 'Done'}
                       </button>
                       {fire.canSnooze && (
                         <button
@@ -241,7 +248,7 @@ export function TopBarApp() {
                           onClick={bar.later}
                           className="tb-chip rounded-full px-3.5 py-1 text-[12px] font-medium transition"
                         >
-                          Later
+                          {fire.shiftEnd ? '30 min more' : 'Later'}
                         </button>
                       )}
                     </>
@@ -252,7 +259,7 @@ export function TopBarApp() {
                 type="button"
                 aria-label="Dismiss"
                 onClick={bar.skip}
-                className="self-start rounded-full p-1 text-[color:var(--tb-muted)] transition hover:bg-[color:var(--tb-chip)] hover:text-[color:var(--tb-fg)]"
+                className="absolute right-4 top-3.5 rounded-full p-1 text-[color:var(--tb-muted)] transition hover:bg-[color:var(--tb-chip)] hover:text-[color:var(--tb-fg)]"
               >
                 <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
                   <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" strokeLinecap="round" />

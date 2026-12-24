@@ -5,7 +5,6 @@ import type {
   AvatarState,
   Corner,
   EngineStatus,
-  ModelInfo,
   NewReminderInput,
   PixelmateApi,
   Reminder,
@@ -13,7 +12,6 @@ import type {
   ReminderFire,
   ReminderId,
   ShiftStatus,
-  SizePreset,
   Stats
 } from '@shared/types'
 
@@ -31,11 +29,8 @@ const api: PixelmateApi = {
   app: {
     version: () => ipcRenderer.invoke(IPC.appVersion),
     platform: process.platform,
-    quit: () => ipcRenderer.send(IPC.appQuit),
     openSettings: () => ipcRenderer.send(IPC.appOpenSettings),
-    showAvatar: () => ipcRenderer.send(IPC.windowShow),
-    hideAvatar: () => ipcRenderer.send(IPC.windowHide),
-    reload: () => ipcRenderer.send(IPC.appReload)
+    hideAvatar: () => ipcRenderer.send(IPC.windowHide)
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
@@ -56,6 +51,24 @@ const api: PixelmateApi = {
     onFire: subscribe<ReminderFire>(IPC.remindersFired),
     onStatus: subscribe<EngineStatus>(IPC.remindersStatusChanged)
   },
+  calendar: {
+    get: () => ipcRenderer.invoke(IPC.calendarGet),
+    save: (input) => ipcRenderer.invoke(IPC.calendarSave, input),
+    remove: (id) => ipcRenderer.invoke(IPC.calendarRemove, id),
+    clearMissed: () => ipcRenderer.invoke(IPC.calendarClearMissed),
+    connectGoogle: () => ipcRenderer.invoke(IPC.calendarConnectGoogle),
+    cancelGoogle: () => ipcRenderer.invoke(IPC.calendarCancelGoogle),
+    disconnectGoogle: () => ipcRenderer.invoke(IPC.calendarDisconnectGoogle),
+    openInGoogle: (id) => ipcRenderer.invoke(IPC.calendarOpenInGoogle, id),
+    googleEvents: (from, to) => ipcRenderer.invoke(IPC.calendarGoogleEvents, from, to),
+    onChange: subscribe<import('@shared/types').CalendarState>(IPC.calendarChanged)
+  },
+  weather: {
+    get: () => ipcRenderer.invoke(IPC.weatherGet),
+    search: (name) => ipcRenderer.invoke(IPC.weatherSearch, name),
+    openSettings: () => ipcRenderer.send(IPC.weatherOpenSettings),
+    onChange: subscribe<import('@shared/types').WeatherState>(IPC.weatherChanged)
+  },
   stats: {
     get: () => ipcRenderer.invoke(IPC.statsGet),
     onChange: subscribe<Stats>(IPC.statsChanged)
@@ -72,22 +85,15 @@ const api: PixelmateApi = {
   },
   window: {
     setIgnoreMouse: (ignore: boolean) => ipcRenderer.send(IPC.windowIgnoreMouse, ignore),
-    setAlwaysOnTop: (value: boolean) => ipcRenderer.send(IPC.windowAlwaysOnTop, value),
     dragStart: (point) => ipcRenderer.send(IPC.windowDragStart, point),
     dragEnd: () => ipcRenderer.send(IPC.windowDragEnd),
     resizeStart: (point) => ipcRenderer.send(IPC.windowResizeStart, point),
     resizeEnd: () => ipcRenderer.send(IPC.windowResizeEnd),
-    setSizePreset: (preset: SizePreset) => ipcRenderer.send(IPC.windowSizePreset, preset),
     moveToCorner: (corner: Corner) => ipcRenderer.send(IPC.windowCorner, corner),
     snapToCorner: () => ipcRenderer.send(IPC.windowSnap)
   },
   model: {
-    info: () => ipcRenderer.invoke(IPC.modelInfo),
-    pickFile: () => ipcRenderer.invoke(IPC.modelPick),
-    useBundled: () => ipcRenderer.invoke(IPC.modelBundled),
-    useProcedural: () => ipcRenderer.invoke(IPC.modelProcedural),
-    loadBytes: () => ipcRenderer.invoke(IPC.modelLoadBytes),
-    onChange: subscribe<ModelInfo>(IPC.modelChanged)
+    loadBytes: () => ipcRenderer.invoke(IPC.modelLoadBytes)
   },
   data: {
     location: () => ipcRenderer.invoke(IPC.dataLocation),

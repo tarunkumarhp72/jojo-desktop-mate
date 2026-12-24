@@ -1,12 +1,12 @@
 """
 Rebuild every bundled avatar's companion clips from cached source rigs.
 
-    blender -b -P scripts/blender/build_all_avatars.py -- girl boy woman xbot boy-casual
+    blender -b -P scripts/blender/build_all_avatars.py -- girl boy xbot boy-casual
 
 Sources live in scripts/blender/sources/:
   girl        Michelle.glb            (Mixamo character, as downloaded by build_full_animations.py)
   boy         Soldier-clean.glb       (prepared by build_boy_animations.py)
-  woman       Woman_01-rigged.glb     (skinned by build_woman_avatar.py, weights cleaned by weight_cleanup.py)
+  woman       is built by scripts/woman instead
   xbot        the shipped GLB itself; its original mocap clips are kept
   boy-casual  new-avatar-content/glb/Breathing Idle.glb -> BlenderExtras.glb,
               then `node scripts/build-avatar.mjs src/renderer/public/models/character-boy-casual.glb`
@@ -56,9 +56,6 @@ def build(avatar: str) -> None:
     elif avatar == "boy":
         bp.SOURCE_PATH = os.path.join(SOURCES, "Soldier-clean.glb")
         bp.OUTPUT_PATH = os.path.join(MODELS, "character-boy.glb")
-    elif avatar == "woman":
-        bp.SOURCE_PATH = os.path.join(SOURCES, "Woman_01-rigged.glb")
-        bp.OUTPUT_PATH = os.path.join(MODELS, "character-woman.glb")
     elif avatar == "xbot":
         bp.SOURCE_PATH = snapshot(os.path.join(MODELS, "character-xbot.glb"))
         bp.OUTPUT_PATH = os.path.join(MODELS, "character-xbot.glb")
@@ -78,5 +75,5 @@ def build(avatar: str) -> None:
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    for name in args or ["girl", "boy", "woman", "xbot", "boy-casual"]:
+    for name in args or ["girl", "boy", "xbot", "boy-casual"]:
         build(name)

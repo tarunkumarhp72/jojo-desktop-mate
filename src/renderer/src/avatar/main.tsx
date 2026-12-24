@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import '../styles/global.css'
+import '../styles/topbar.css'
 import { AvatarApp } from './AvatarApp'
 
 document.body.classList.add('pm-avatar-body')

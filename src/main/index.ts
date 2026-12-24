@@ -4,8 +4,12 @@ import { getSettings, initDb, readRuntime, writeRuntime } from './db'
 import { registerIpc } from './ipc'
 import { createTray } from './tray'
 import { createAvatarWindow, createSettingsWindow, hideAvatar } from './windows'
+import { stopCalendar } from './calendar'
 import { engine } from './reminders'
 import { shiftService } from './shift'
+import { stopShiftEnd } from './shift-end'
+import { cancelGoogle } from './google'
+import { stopWeather } from './weather'
 
 const hiddenLaunch = process.argv.includes('--hidden')
 
@@ -70,6 +74,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     shiftService.stop()
     engine.stop()
+    stopCalendar()
+    stopShiftEnd()
+    stopWeather()
+    cancelGoogle()
   })
 
   process.on('uncaughtException', (error) => {

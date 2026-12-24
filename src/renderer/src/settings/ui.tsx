@@ -13,8 +13,9 @@ export function PanelHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-      <div>
+    <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      {/* The buttons move under the text before the text gets narrow. */}
+      <div className="min-w-[min(100%,220px)] flex-1">
         <h1 className="font-display text-[length:var(--fs-page)] font-semibold leading-tight text-sand-100">
           {title}
         </h1>
@@ -92,6 +93,36 @@ export function Button({
   return (
     <button type={type} onClick={onClick} disabled={disabled} className={`${base} ${sizes} ${variants[variant]} ${className}`}>
       {children}
+    </button>
+  )
+}
+
+/** An icon alone; its name shows on hover and is read aloud. */
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  danger = false,
+  disabled
+}: {
+  icon: IconName
+  label: string
+  onClick: () => void
+  danger?: boolean
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={`pm-focus grid h-7 w-7 shrink-0 place-items-center rounded-md text-sand-500 transition disabled:opacity-40 ${
+        danger ? 'hover:bg-red-500/10 hover:text-red-500' : 'hover:bg-white/10 hover:text-sand-100'
+      }`}
+    >
+      <Icon name={icon} className="h-4 w-4" />
     </button>
   )
 }
@@ -290,12 +321,14 @@ export function Select<T extends string>({
   value,
   options,
   onChange,
-  label
+  label,
+  align = 'end'
 }: {
   value: T
   options: { value: T; label: string; hint?: string }[]
   onChange: (value: T) => void
   label: string
+  align?: 'start' | 'end'
 }) {
   const current = options.find((option) => option.value === value)
   return (
@@ -314,11 +347,11 @@ export function Select<T extends string>({
       <SelectPrimitive.Portal>
         <SelectPrimitive.Content
           position="popper"
-          align="end"
+          align={align}
           sideOffset={6}
-          className="pm-card z-50 min-w-[200px] overflow-hidden p-1 shadow-xl shadow-black/20"
+          className="pm-card z-50 max-h-[min(212px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-1 shadow-xl shadow-black/20"
         >
-          <SelectPrimitive.Viewport>
+          <SelectPrimitive.Viewport className="pm-select-list">
             {options.map((option) => (
               <SelectPrimitive.Item
                 key={option.value}
@@ -381,6 +414,12 @@ export function Icon({ name, className = 'h-[17px] w-[17px]' }: { name: IconName
         <path d="M8.2 16.1a2 2 0 0 0 3.6 0" />
       </>
     ),
+    calendar: (
+      <>
+        <rect x="3.6" y="4.8" width="12.8" height="11.6" rx="1.6" />
+        <path d="M3.6 8.6h12.8M7 3.2v3M13 3.2v3" />
+      </>
+    ),
     person: (
       <>
         <circle cx="10" cy="6.6" r="2.6" />
@@ -401,6 +440,10 @@ export function Icon({ name, className = 'h-[17px] w-[17px]' }: { name: IconName
       </>
     ),
     drop: <path d="M10 3.4s4.4 4.5 4.4 7.7a4.4 4.4 0 0 1-8.8 0C5.6 7.9 10 3.4 10 3.4Z" />,
+    pencil: <path d="m4 16 .7-3.2L13 4.5a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2l-8.3 8.3L4 16Zm7.7-10.2 2.5 2.5" />,
+    trash: <path d="M4 5.8h12M8 5.8V4.3c0-.4.3-.8.8-.8h2.4c.5 0 .8.4.8.8v1.5M5.4 5.8l.7 9.4c0 .7.6 1.3 1.3 1.3h5.2c.7 0 1.3-.6 1.3-1.3l.7-9.4M8.5 9v4.4M11.5 9v4.4" />,
+    open: <path d="M8.5 5H5.2c-.7 0-1.2.5-1.2 1.2v8.6c0 .7.5 1.2 1.2 1.2h8.6c.7 0 1.2-.5 1.2-1.2v-3.3M11.5 4H16v4.5M15.7 4.3 9.5 10.5" />,
+    plus: <path d="M10 4.5v11M4.5 10h11" />,
     check: <path d="M4.8 10.4l3.2 3.2 7.2-7.2" />
   }
 
@@ -420,4 +463,16 @@ export function Icon({ name, className = 'h-[17px] w-[17px]' }: { name: IconName
   )
 }
 
-export type IconName = 'home' | 'bell' | 'person' | 'sliders' | 'play' | 'pause' | 'drop' | 'check'
+/** Google's own mark, in its own colours. */
+export function GoogleLogo({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  )
+}
+
+export type IconName = 'home' | 'bell' | 'calendar' | 'person' | 'sliders' | 'play' | 'pause' | 'drop' | 'check' | 'plus' | 'pencil' | 'trash' | 'open'

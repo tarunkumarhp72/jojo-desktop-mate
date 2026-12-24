@@ -4,10 +4,15 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import type { AvatarState, AppSettings } from '@shared/types'
+import type { AvatarState, AppSettings, Season } from '@shared/types'
 import { getAvatarDefinition } from '@shared/avatars'
 import { ProceduralHuman } from './ProceduralHuman'
-import { OVERLAY_STATES, applyOverlay, findRig } from './boneOverlay'
+import { VIEW_METRES, walkedShare } from '@shared/gait'
+import type { ActiveWalk } from '../useAvatarEngine'
+import { OVERLAY_STATES, applyOverlay, boneNamed, findRig } from './boneOverlay'
+import { holdStick, holdStrap, nudgeHand, playDrum, readHands, straightenHands, waveHand } from './hold'
+import { DHOL_HALF, dress, lookFor, measureModel, type Outfit } from './outfit'
+import { createFaceLayer, updateFace, type FaceLayer } from './faceLayer'
 import { applyLifeLayer, createLifeLayer, resetLifeLayer, type LifeLayer } from './lifeLayer'
 
 const CLIP_HINTS: Record<AvatarState, string[]> = {
@@ -141,12 +146,63 @@ function prepareScene(source: THREE.Object3D, facingRotationY = 0, boneHeightRat
   return scene
 }
 
+/**
+ * Metres a walk clip covers in one loop, from how fast the foot on the floor moves back under the
+ * body. Leaves the model wherever the last sample put it.
+ */
+function measureStride(model: THREE.Object3D, mixer: THREE.AnimationMixer, action: THREE.AnimationAction): number {
+  const feet = [['LeftToeBase', 'LeftFoot', 'FootL'], ['RightToeBase', 'RightFoot', 'FootR']].map((names) =>
+    names.map((name) => boneNamed(model, [name])).find(Boolean)
+  )
+  const hips = findHips(model)
+  const clip = action.getClip()
+  const [left, right] = feet
+  if (!left || !right || !hips || clip.duration <= 0) return 0
+  const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(model.parent!.getWorldQuaternion(new THREE.Quaternion()))
+  const steps = 32
+  action.reset().play()
+  const samples = Array.from({ length: steps }, (_, i) => {
+    action.time = (i / steps) * clip.duration
+    mixer.update(0)
+    model.updateMatrixWorld(true)
+    const body = hips.getWorldPosition(new THREE.Vector3())
+    return [left, right].map((foot) => {
+      const point = foot.getWorldPosition(new THREE.Vector3())
+      return { y: point.y, ahead: point.sub(body).dot(forward) }
+    })
+  })
+  action.stop()
+  const speeds: number[] = []
+  for (let i = 1; i < steps; i++) {
+    const down = samples[i][0].y < samples[i][1].y ? 0 : 1
+    speeds.push(((samples[i - 1][down].ahead - samples[i][down].ahead) * steps) / clip.duration)
+  }
+  return speeds.sort((a, b) => a - b)[speeds.length >> 1] * clip.duration
+}
+
+/** States that keep their own left arm: a flag goes up with it. */
+const FREE_ARMS: ReadonlySet<AvatarState> = new Set(['stretching', 'happy', 'thinking'])
+/** States with nothing better for the hands to do than play the dhol. */
+const DRUMMING: ReadonlySet<AvatarState> = new Set(['idle', 'walking', 'happy', 'talking', 'standing'])
+
+/** How far a flag or kite leans away from the body, in radians. */
+const HELD_LEAN = 0.32
+
+/** Highest point the camera shows, in metres, with some room for bouncing. */
+const VIEW_TOP = 2.42
+
 function GltfCharacter({
   state,
   source,
   avatarChoice,
+  season,
+  walk,
+  goingHome,
   onReady
 }: {
+  season: Season
+  walk: ActiveWalk | null
+  goingHome: boolean
   state: AvatarState
   source: 'bundled' | 'file'
   avatarChoice: AppSettings['avatarChoice']
@@ -165,6 +221,12 @@ function GltfCharacter({
   const actions = useRef<Partial<Record<AvatarState, THREE.AnimationAction>>>({})
   // Looping clip that takes over once the one-shot stand-up clip finishes.
   const marching = useRef<THREE.AnimationAction | null>(null)
+  /** Ankles and toes with their height when the foot is flat on the floor. */
+  const soles = useRef<{ bone: THREE.Object3D; height: number }[]>([])
+  /** Metres the walk clip covers in one loop. */
+  const stride = useRef(0)
+  const armUp = useRef(0)
+  const drumming = useRef(0)
   const standingHipsY = useRef(0)
   const hipsBone = useRef<THREE.Object3D | null>(null)
   const active = useRef<THREE.AnimationAction | null>(null)
@@ -176,6 +238,24 @@ function GltfCharacter({
     () => (asset ? prepareScene(asset.scene, facingRotationY, boneHeightRatio) : null),
     [asset, facingRotationY, boneHeightRatio]
   )
+
+  // Measured in the rest pose, before the animation moves the model.
+  const hands = useMemo(() => {
+    const rig = prepared && findRig(prepared)
+    return rig ? readHands(prepared, rig) : null
+  }, [prepared])
+  const fitting = useMemo(() => (prepared ? measureModel(prepared) : null), [prepared])
+  const look = lookFor(season)
+  const [outfit, setOutfit] = useState<Outfit | null>(null)
+  useEffect(() => {
+    if (!fitting || (!look && !goingHome)) return
+    const next = dress(fitting, look, goingHome)
+    setOutfit(next)
+    return () => {
+      next.remove()
+      setOutfit(null)
+    }
+  }, [fitting, look, goingHome])
 
   useEffect(() => {
     if (!prepared && !error) return
@@ -246,11 +326,16 @@ function GltfCharacter({
     document.body.dataset.avatarReady = 'true'
 
     const fallback = byState.idle ?? Object.values(byState)[0] ?? null
+    stride.current = byState.walking ? measureStride(prepared, instance, byState.walking) : 0
     if (fallback) {
       fallback.reset().play()
       active.current = fallback
       instance.update(0)
       groundPosed(prepared)
+      soles.current = ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'].flatMap((name) => {
+        const bone = boneNamed(prepared, [name])
+        return bone ? [{ bone, height: prepared.parent!.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).y }] : []
+      })
       hipsBone.current = findHips(prepared)
       if (hipsBone.current) {
         const hp = hipsBone.current.getWorldPosition(new THREE.Vector3())
@@ -292,8 +377,11 @@ function GltfCharacter({
     }
   }, [prepared, asset])
 
+  const crossing = walk !== null
   useEffect(() => {
-    const next = actions.current[state] ?? actions.current.idle
+    // Without anywhere to go, walking is marching on the spot.
+    const onTheSpot = state === 'walking' && !crossing ? marching.current : null
+    const next = onTheSpot ?? actions.current[state] ?? actions.current.idle
     const prev = active.current
     if (prev && prev === marching.current && state === 'standing') return
     if (!next || next === prev) return
@@ -311,22 +399,38 @@ function GltfCharacter({
     }
     active.current = next
     // Re-run once the model has loaded: a reminder may set the state before the GLB arrives.
-  }, [state, prepared])
+  }, [state, crossing, prepared])
 
   const rig = useMemo(() => (prepared ? findRig(prepared) : null), [prepared])
   const life = useRef<LifeLayer | null>(null)
+  const face = useRef<FaceLayer | null>(null)
   useEffect(() => {
     life.current = prepared ? createLifeLayer(prepared) : null
+    face.current = prepared ? createFaceLayer(prepared) : null
   }, [prepared])
   const glass = useRef<THREE.Group>(null)
+  const waving = useRef({ weight: 0, time: 0 })
+  const straight = useRef(0)
   const overlay = useRef({ state: state as AvatarState, weight: 0, time: 0 })
 
-  useFrame((_, delta) => {
+  useFrame(({ clock, size }, delta) => {
     const dt = Math.min(delta, 0.05)
     if (life.current) resetLifeLayer(life.current)
+    const walking = actions.current.walking
+    if (walk && walking && active.current === walking && stride.current > 0.1) {
+      // The steps follow the window, so the foot on the floor does not slide.
+      const pixels = walk.distance * walkedShare(performance.now() - walk.startedAt, walk)
+      const metres = ((pixels / size.height) * VIEW_METRES) / scale
+      walking.setEffectiveTimeScale(0)
+      walking.time = ((metres / stride.current) % 1) * walking.getClip().duration
+    }
     mixer.current?.update(dt)
-    if (!prepared || !rig) return
-    if (life.current) applyLifeLayer(life.current, prepared, state, dt)
+    if (!prepared || !rig || !group.current) return
+    // The group faces the way the avatar does; a model can be built facing backwards inside it.
+    const body = group.current
+    if (life.current) applyLifeLayer(life.current, body, state, dt)
+    if (face.current) updateFace(face.current, state, dt)
+    if (face.current && FACE_TEST) for (const mesh of face.current.meshes) mesh.morphTargetInfluences = FACE_TEST.slice()
 
     // Gestures without a clip: blend a bone pose over the idle animation.
     const o = overlay.current
@@ -361,8 +465,64 @@ function GltfCharacter({
       }
     }
 
-    const result = applyOverlay(rig, prepared, o.state, o.time, o.weight)
-    if (group.current) group.current.position.y = result.bounce
+    // Some clips push the standing foot under the floor; lift the body until it is on it again.
+    let sunk = 0
+    for (const { bone, height } of soles.current) {
+      sunk = Math.max(sunk, height - body.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).y)
+    }
+    const result = applyOverlay(rig, body, o.state, o.time, o.weight)
+    body.position.y = result.bounce + sunk
+
+    const blend = 1 - Math.exp(-dt * 7)
+    if (hands && !rig.compact) {
+      const raised = state === 'stretching' || (state === 'happy' && !outfit?.drum)
+      straight.current += ((raised ? 1 : 0) - straight.current) * blend
+      straightenHands(hands, body, straight.current)
+    }
+    if (outfit?.drum && hands) {
+      drumming.current += ((DRUMMING.has(state) ? 1 : 0) - drumming.current) * blend
+      playDrum(hands, body, outfit.drum, DHOL_HALF, clock.elapsedTime, drumming.current)
+    }
+    if (outfit?.bag && hands) {
+      const stepping = walk && walking && active.current === walking
+      outfit.bag.move(dt, stepping ? walking.time / walking.getClip().duration : null)
+      body.updateMatrixWorld(true)
+      armUp.current += ((state === 'walking' || state === 'idle' ? 1 : 0) - armUp.current) * blend
+      holdStrap(hands, body, outfit.bag.hold, armUp.current)
+    }
+    if (outfit?.carried) {
+      outfit.carried.position.copy(body.worldToLocal(rig.leftHand.getWorldPosition(new THREE.Vector3())))
+    }
+    if (outfit?.held && hands) {
+      const { object, move, top, slide = 0 } = outfit.held
+      // The robot's dance lets its arms hang, so it keeps hold of the flag.
+      const free = FREE_ARMS.has(state) && !(rig.compact && state === 'happy')
+      armUp.current += ((free ? 0 : 1) - armUp.current) * blend
+      // It leans away from the body, forwards on a walk. The wide robot holds it over its body, or it would leave the window.
+      const ahead = body.getWorldDirection(new THREE.Vector3())
+      const away = ahead.x * 2 + ahead.z < 0 ? -1 : 1
+      const side = rig.compact ? -away : away
+      const up = new THREE.Vector3(Math.sin(HELD_LEAN) * side, Math.cos(HELD_LEAN), 0)
+      const grip = holdStick(hands, body, up, clock.elapsedTime, armUp.current)
+      // Held high it would leave the window: the fist takes it further up, then it leans over.
+      const room = VIEW_TOP - grip.y
+      const lower = THREE.MathUtils.clamp(top - room / Math.cos(HELD_LEAN), 0, slide)
+      const lean = Math.max(HELD_LEAN, Math.acos(THREE.MathUtils.clamp(room / (top - lower), 0.5, 1)))
+      up.set(Math.sin(lean) * side, Math.cos(lean), 0)
+      object.position.copy(body.worldToLocal(grip.addScaledVector(up, -lower)))
+      object.scale.x = side
+      // Towards the viewer even while the avatar walks sideways.
+      object.rotation.set(0, -Math.atan2(ahead.x, ahead.z), -lean * side, 'YXZ')
+      move(clock.elapsedTime)
+    }
+
+    // The clips wave with a stiff arm and the palm down. The robot's own wave suits its claw.
+    if (hands && !rig.compact) {
+      const wave = waving.current
+      wave.weight += ((state === 'waving' ? 1 : 0) - wave.weight) * (1 - Math.exp(-dt * 9))
+      wave.time = state === 'waving' ? wave.time + dt : wave.weight < 0.02 ? 0 : wave.time
+      waveHand(hands, body, wave.time, wave.weight)
+    }
 
     const drinkAction = actions.current.drinking
 
@@ -377,6 +537,14 @@ function GltfCharacter({
       if (glass.current.visible && state === 'drinking' && holdDrinking.current) {
         // Keep the sipper bottle held in the fist throughout the sip cycle.
         const parent = glass.current.parent!
+        const mouth = face.current?.mouth
+        if (mouth && hands) {
+          // The clip was made for someone else's face: bring the bottle to these lips.
+          const grip = fistBottle(rig, palmLocal.current)
+          const tip = grip.center.addScaledVector(grip.axis, (BOTTLE_FIST_OFFSET + BOTTLE_TIP) * scale)
+          const away = mouth.head.localToWorld(mouth.at.clone()).sub(tip)
+          nudgeHand(hands, away, 1 - THREE.MathUtils.smoothstep(away.length(), 0.11, 0.24))
+        }
         const { center, axis } = fistBottle(rig, palmLocal.current)
         center.addScaledVector(axis, BOTTLE_FIST_OFFSET)
         glass.current.position.copy(parent.worldToLocal(center))
@@ -407,13 +575,19 @@ function GltfCharacter({
     }
   })
 
+  // The robot nearly fills the view, so it shrinks a little to keep its hat in the picture.
+  const scale = outfit ? Math.min(1, VIEW_TOP / Math.max(outfit.top, 1)) : 1
+
   if (!prepared || error) {
     return <ProceduralHuman state={state} />
   }
 
   return (
-    <group ref={group} position={[0, 0, 0]}>
+    // Mirrored, the robot carries its bag on the viewer's side and waves with the free hand.
+    <group ref={group} position={[0, 0, 0]} scale={outfit?.carried ? [-scale, scale, scale] : scale}>
       <primitive object={prepared} />
+      {outfit?.carried && <primitive object={outfit.carried} />}
+      {outfit?.held && <primitive object={outfit.held.object} />}
       <SipperBottle ref={glass} />
       <Chair ref={chair} />
     </group>
@@ -470,6 +644,7 @@ const Chair = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
 
 /** SipperBottle geometry: origin sits 0.02 m past the fist centre, tip ~0.114 m above origin. */
 const BOTTLE_FIST_OFFSET = 0.02
+const BOTTLE_TIP = 0.114
 
 function isPickupClip(clip: THREE.AnimationClip): boolean {
   return clip.name.toLowerCase().includes('pickup')
@@ -581,12 +756,24 @@ const SipperBottle = ({ ref }: { ref: React.Ref<THREE.Group> }) => (
   </group>
 )
 
+/** Browser preview only: `?face=1,0,0,0` holds blink, smile, open and brows. */
+const FACE_TEST =
+  typeof window !== 'undefined' && !window.pixelmate
+    ? new URLSearchParams(window.location.search).get('face')?.split(',').map(Number)
+    : undefined
+
 export function Character({
   state,
   modelSource,
   avatarChoice,
+  season,
+  walk,
+  goingHome,
   onReady
 }: {
+  season: Season
+  walk: ActiveWalk | null
+  goingHome: boolean
   state: AvatarState
   modelSource: AppSettings['modelSource']
   avatarChoice: AppSettings['avatarChoice']
@@ -596,7 +783,17 @@ export function Character({
     if (modelSource === 'procedural') onReady?.()
   }, [modelSource, onReady])
   if (modelSource === 'procedural') return <ProceduralHuman state={state} />
-  return <GltfCharacter state={state} source={modelSource} avatarChoice={avatarChoice} onReady={onReady} />
+  return (
+    <GltfCharacter
+      state={state}
+      source={modelSource}
+      avatarChoice={avatarChoice}
+      season={season}
+      walk={walk}
+      goingHome={goingHome}
+      onReady={onReady}
+    />
+  )
 }
 
 /** Seated pose -> short hold -> eased rise into the standing pose, from two pose clips. */

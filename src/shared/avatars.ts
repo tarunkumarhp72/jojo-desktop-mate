@@ -8,6 +8,8 @@ export interface AvatarDefinition {
   file: string
   /** Y-axis rotation (radians) to orient the model's front toward +Z (the camera). */
   facingRotationY: number
+  /** Comfortable walking pace of its walk clip, in metres a second. */
+  walkSpeed: number
   /**
    * Share of the model's full height spanned by its skeleton. Most rigs end in
    * a head-top bone (1); the robot's skeleton stops below its big head.
@@ -22,7 +24,8 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Realistic casual boy companion',
     tag: 'Built in',
     file: 'character-remy.glb',
-    facingRotationY: 0
+    facingRotationY: 0,
+    walkSpeed: 2.0
   },
   {
     id: 'girl',
@@ -30,7 +33,8 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Stylish full-body companion',
     tag: 'Built in',
     file: 'character.glb',
-    facingRotationY: 0
+    facingRotationY: 0,
+    walkSpeed: 2.2
   },
   {
     id: 'boy',
@@ -38,7 +42,10 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Armored sci-fi companion',
     tag: 'Built in',
     file: 'character-boy.glb',
-    facingRotationY: Math.PI
+    facingRotationY: Math.PI,
+    // His arms are long: at full height a stretch leaves the window.
+    boneHeightRatio: 0.95,
+    walkSpeed: 2.3
   },
   {
     id: 'boy-casual',
@@ -46,7 +53,8 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Everyday full-body companion',
     tag: 'Built in',
     file: 'character-boy-casual.glb',
-    facingRotationY: 0
+    facingRotationY: 0,
+    walkSpeed: 1.8
   },
   {
     id: 'xbot',
@@ -54,7 +62,8 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Sleek futuristic android',
     tag: 'Built in',
     file: 'character-xbot.glb',
-    facingRotationY: 0
+    facingRotationY: 0,
+    walkSpeed: 2.1
   },
   {
     id: 'robot',
@@ -63,6 +72,7 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     tag: 'Built in',
     file: 'character-robot.glb',
     facingRotationY: 0,
+    walkSpeed: 2.2,
     boneHeightRatio: 0.91
   },
   {
@@ -71,7 +81,8 @@ export const AVATAR_CATALOG: AvatarDefinition[] = [
     description: 'Detailed full-body companion',
     tag: 'Built in',
     file: 'character-woman.glb',
-    facingRotationY: 0
+    facingRotationY: 0,
+    walkSpeed: 2.2
   }
 ]
 

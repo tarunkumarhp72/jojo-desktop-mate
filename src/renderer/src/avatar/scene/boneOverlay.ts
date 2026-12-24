@@ -175,16 +175,18 @@ const ALIASES: Record<string, string[]> = {
   RightHandPinky1: ['Ring1R']
 }
 
-function findBone(root: THREE.Object3D, suffix: string): THREE.Bone | null {
-  const names = [suffix, ...(ALIASES[suffix] ?? [])]
+export function boneNamed(root: THREE.Object3D, names: string[]): THREE.Bone | null {
   let found: THREE.Bone | null = null
   root.traverse((node) => {
-    if (!found && (node as THREE.Bone).isBone && names.includes(node.name.replace(/^mixamorig\d*[:_]?/i, '').replace(/^.*:/, ''))) {
-      found = node as THREE.Bone
-    }
+    if (found || !(node as THREE.Bone).isBone) return
+    const name = node.name.replace(/^mixamorig\d*[:_]?/i, '').replace(/^.*:/, '')
+    if (names.includes(name)) found = node as THREE.Bone
   })
   return found
 }
+
+const findBone = (root: THREE.Object3D, suffix: string): THREE.Bone | null =>
+  boneNamed(root, [suffix, ...(ALIASES[suffix] ?? [])])
 
 type OptionalBones = 'rightMiddle1' | 'rightIndex1' | 'rightPinky1' | 'headTop' | 'compact'
 
@@ -221,7 +223,7 @@ const _parentWorld = new THREE.Quaternion()
 const _target = new THREE.Quaternion()
 
 /** Rotate `bone` so that bone→child points along `dir` (world space), blended by `weight`. */
-function aim(bone: THREE.Bone, child: THREE.Object3D, dir: THREE.Vector3, weight: number): void {
+export function aim(bone: THREE.Bone, child: THREE.Object3D, dir: THREE.Vector3, weight: number): void {
   bone.getWorldPosition(_a)
   child.getWorldPosition(_b)
   _b.sub(_a)

@@ -1,6 +1,8 @@
 import { powerMonitor } from 'electron'
 import type { EngineStatus, Reminder, ReminderFire, ReminderId } from '@shared/types'
+import { seasonalMessage } from '@shared/season'
 import { getSettings, listReminders, logEvent, readRuntime, updateSettings, writeRuntime } from './db'
+import { currentSeason } from './festivals'
 import { shiftService } from './shift'
 
 type EngineEvent =
@@ -17,6 +19,11 @@ const MIN_GAP_MS = 90_000
 const IDLE_HOLD_SECONDS = 240
 /** Held longer than this (about ten minutes away, counting the idle hold), reminders count as missed. */
 const MISSED_AFTER_MS = 6 * 60_000
+
+/** Unanswered reminders leave after 75 s; a timed break can take longer. */
+const LONGEST_SHOWN_MS = 180_000
+/** Time for the avatar to say goodbye and walk off. */
+const LEAVING_MS = 6000
 
 const RUNTIME_KEY = 'reminders.schedule'
 
@@ -60,7 +67,10 @@ export class ReminderEngine {
     if (powerMonitor.getSystemIdleState(60) === 'active') shiftService.noteUserPresent()
 
     if (settings.pausedUntil && settings.pausedUntil > now) return
-    if (settings.pausedUntil) updateSettings({ pausedUntil: null })
+    if (settings.pausedUntil) {
+      updateSettings({ pausedUntil: null })
+      this.emit({ type: 'status', payload: this.status() })
+    }
     if (powerMonitor.getSystemIdleTime() > IDLE_HOLD_SECONDS) return
 
     const shift = shiftService.activeShift(settings)
@@ -138,7 +148,7 @@ export class ReminderEngine {
       type: 'fire',
       payload: {
         reminderId: reminder.id,
-        message: reminder.message,
+        message: seasonalMessage(reminder, currentSeason()),
         animation: reminder.animation,
         durationSeconds: reminder.durationSeconds,
         intervalMinutes: reminder.intervalMinutes,
@@ -147,6 +157,23 @@ export class ReminderEngine {
       }
     })
     this.emit({ type: 'status', payload: this.status() })
+  }
+
+  /** Something is on screen, or has only just left it. */
+  busy(now: number): boolean {
+    return (this.shown !== null && now - this.lastGlobalFire < LONGEST_SHOWN_MS) || now - this.lastGlobalFire < LEAVING_MS
+  }
+
+  /** A calendar event takes the screen like a break, but is not part of the schedule or the history. */
+  showEvent(payload: ReminderFire): void {
+    this.shown = { id: payload.reminderId, preview: true, canSnooze: true }
+    this.lastGlobalFire = Date.now()
+    this.emit({ type: 'fire', payload })
+  }
+
+  eventAnswered(): void {
+    this.shown = null
+    this.lastGlobalFire = Date.now()
   }
 
   preview(reminderId: ReminderId): Reminder | undefined {
