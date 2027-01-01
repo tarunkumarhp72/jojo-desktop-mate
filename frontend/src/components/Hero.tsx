@@ -20,7 +20,7 @@ function Scene() {
   return (
     <>
       {visit.phase === 'loading' && (
-        <p className="absolute inset-x-0 bottom-16 text-center font-semibold" role="status">
+        <p className="on-the-way absolute inset-x-0 bottom-16 text-center font-semibold" role="status">
           jojo is on the way…
         </p>
       )}
@@ -80,7 +80,8 @@ export function Hero() {
           </p>
         </div>
 
-        <Live3D className="avatar-stage relative min-h-[17rem] flex-1 split:min-h-0" still={still}>
+        {/* She walks in, so a picture of her already standing there would flash and vanish. */}
+        <Live3D className="avatar-stage relative min-h-[17rem] flex-1 split:min-h-0" still={still} loading={null}>
           <Scene />
         </Live3D>
       </div>

@@ -91,6 +91,17 @@ body {
   margin-left: -17rem;
 }
 
+.on-the-way {
+  /* Only on a slow connection; with the files cached it would just blink. */
+  animation: on-the-way 0.3s 1s both;
+}
+
+@keyframes on-the-way {
+  from {
+    opacity: 0;
+  }
+}
+
 .backdrop-low {
   background: radial-gradient(40rem 34rem at 74% 80%, #3fb9b1 0%, rgb(63 185 177 / 0) 100%), var(--background);
 }
