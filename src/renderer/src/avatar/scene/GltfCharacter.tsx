@@ -10,7 +10,7 @@ import { ProceduralHuman } from './ProceduralHuman'
 import { VIEW_METRES, walkedShare } from '@shared/gait'
 import type { ActiveWalk } from '../useAvatarEngine'
 import { OVERLAY_STATES, applyOverlay, boneNamed, findRig } from './boneOverlay'
-import { holdStick, holdStrap, nudgeHand, playDrum, readHands, straightenHands, waveHand } from './hold'
+import { clearHead, holdStick, holdStrap, measureHead, nudgeHand, playDrum, readHands, shadeEyes, straightenHands, turnHand, waveHand } from './hold'
 import { DHOL_HALF, dress, lookFor, measureModel, type Outfit } from './outfit'
 import { createFaceLayer, updateFace, type FaceLayer } from './faceLayer'
 import { applyLifeLayer, createLifeLayer, resetLifeLayer, type LifeLayer } from './lifeLayer'
@@ -245,6 +245,12 @@ function GltfCharacter({
     return rig ? readHands(prepared, rig) : null
   }, [prepared])
   const fitting = useMemo(() => (prepared ? measureModel(prepared) : null), [prepared])
+  // Casual Boy's head is so big that the clips put his hands into it.
+  const bigHead = useMemo(
+    () => (fitting && definition?.id === 'boy-casual' ? measureHead(fitting.head, fitting.points.head) : null),
+    [fitting, definition?.id]
+  )
+  const shading = useRef(0)
   const look = lookFor(season)
   const [outfit, setOutfit] = useState<Outfit | null>(null)
   useEffect(() => {
@@ -479,6 +485,11 @@ function GltfCharacter({
       straight.current += ((raised ? 1 : 0) - straight.current) * blend
       straightenHands(hands, body, straight.current)
     }
+    if (hands && bigHead) {
+      clearHead(hands, body, bigHead, straight.current)
+      shading.current += ((state === 'thinking' ? 1 : 0) - shading.current) * blend
+      shadeEyes(hands, body, bigHead, shading.current)
+    }
     if (outfit?.drum && hands) {
       drumming.current += ((DRUMMING.has(state) ? 1 : 0) - drumming.current) * blend
       playDrum(hands, body, outfit.drum, DHOL_HALF, clock.elapsedTime, drumming.current)
@@ -537,13 +548,22 @@ function GltfCharacter({
       if (glass.current.visible && state === 'drinking' && holdDrinking.current) {
         // Keep the sipper bottle held in the fist throughout the sip cycle.
         const parent = glass.current.parent!
-        const mouth = face.current?.mouth
+        const mouth = bigHead ? { head: bigHead.bone, at: bigHead.lips } : face.current?.mouth
         if (mouth && hands) {
           // The clip was made for someone else's face: bring the bottle to these lips.
-          const grip = fistBottle(rig, palmLocal.current)
-          const tip = grip.center.addScaledVector(grip.axis, (BOTTLE_FIST_OFFSET + BOTTLE_TIP) * scale)
-          const away = mouth.head.localToWorld(mouth.at.clone()).sub(tip)
-          nudgeHand(hands, away, 1 - THREE.MathUtils.smoothstep(away.length(), 0.11, 0.24))
+          const lips = mouth.head.localToWorld(mouth.at.clone())
+          const fromTip = (): THREE.Vector3 => {
+            const { center, axis } = fistBottle(rig, palmLocal.current)
+            return lips.clone().sub(center.addScaledVector(axis, (BOTTLE_FIST_OFFSET + BOTTLE_TIP) * scale))
+          }
+          const [near, far] = bigHead ? [0.2, 0.4] : [0.11, 0.24]
+          const weight = 1 - THREE.MathUtils.smoothstep(fromTip().length(), near, far)
+          if (bigHead) {
+            // From below and in front, so neither the fist nor the bottle ends up in his cheek.
+            const aimed = new THREE.Vector3(0.5, 0.55, -0.67).normalize().applyQuaternion(body.getWorldQuaternion(new THREE.Quaternion()))
+            turnHand(hands.right, fistBottle(rig, palmLocal.current).axis, aimed, weight)
+          }
+          nudgeHand(hands.right, fromTip(), weight)
         }
         const { center, axis } = fistBottle(rig, palmLocal.current)
         center.addScaledVector(axis, BOTTLE_FIST_OFFSET)

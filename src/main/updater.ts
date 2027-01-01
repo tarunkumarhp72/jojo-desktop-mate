@@ -1,4 +1,5 @@
 import { app, Notification, powerMonitor } from 'electron'
+import { rm } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
@@ -160,6 +161,10 @@ export function startUpdater(onChange: (state: UpdateState) => void): void {
     }
   }
   const waiting = readRuntime<UpdateNews | null>(PENDING_KEY, null)
+  // electron-updater leaves the installer of the last update behind (about 120 MB).
+  if (!waiting && !testRun && process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    void rm(join(process.env.LOCALAPPDATA, 'jojo-updater', 'pending'), { recursive: true, force: true }).catch(() => undefined)
+  }
   const found = readRuntime<UpdateNews | null>(FOUND_KEY, null)
   state = {
     status: 'idle',

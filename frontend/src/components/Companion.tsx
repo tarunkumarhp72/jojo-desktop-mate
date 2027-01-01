@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, motion, useMotionValue } from 'motion/react'
 import { AvatarStage } from '@avatar/Stage'
+import type { ActiveWalk } from '@avatar/../useAvatarEngine'
+import { walkedShare } from '@shared/gait'
 import type { AvatarState } from '@shared/types'
 import type { Visit } from '@/useVisit'
-import { RAMP_SECONDS, SCENE_METRES, WALK_METRES_PER_SECOND } from '@/walk'
+import { walkAcross } from '@/walk'
 
 /** The app's own 3D avatar, walking in from the right edge of the page. */
 export default function Companion({ visit }: { visit: Visit }) {
   const { phase, habit, ready, walked } = visit
   const stage = useRef<HTMLDivElement>(null)
   const x = useMotionValue(4000)
-  const [stopping, setStopping] = useState(false)
+  const [walk, setWalk] = useState<ActiveWalk | null>(null)
 
   useEffect(() => {
     if (phase !== 'entering' && phase !== 'leaving') return
@@ -19,29 +21,27 @@ export default function Companion({ visit }: { visit: Visit }) {
     const centre = box.parentElement!.getBoundingClientRect().left + box.clientWidth / 2
     const offstage = innerWidth - centre + box.clientHeight * 0.25
     const from = entering ? Math.min(x.get(), offstage) : x.get()
-    const distance = Math.abs((entering ? 0 : offstage) - from)
-    const speed = (box.clientHeight / SCENE_METRES) * WALK_METRES_PER_SECOND
-    const duration = distance / speed + RAMP_SECONDS / 2
+    const to = entering ? 0 : offstage
+    const plan = walkAcross(to - from, box.clientHeight)
+    const startedAt = performance.now()
     x.set(from)
-
-    // Steady pace, slowing to a stop on arrival or picking up from a standstill on leaving.
-    const slowDown = (u: number): number => {
-      const left = (1 - u) * duration
-      const remaining = left < RAMP_SECONDS ? (left * left) / (2 * RAMP_SECONDS) : left - RAMP_SECONDS / 2
-      return 1 - (remaining * speed) / Math.max(distance, 1)
-    }
-    const ease = entering ? slowDown : (u: number) => 1 - slowDown(1 - u)
-    const walk = animate(x, entering ? 0 : offstage, { duration, ease, onComplete: walked })
-    const stop = entering ? setTimeout(() => setStopping(true), (duration - RAMP_SECONDS) * 1000) : undefined
+    setWalk({ ...plan, startedAt })
+    // The page and her legs follow the same clock, so a foot on the floor stays where it is.
+    const crossing = animate(0, 1, {
+      duration: plan.durationMs / 1000,
+      onUpdate: () => x.set(from + (to - from) * walkedShare(performance.now() - startedAt, plan)),
+      onComplete: () => {
+        x.set(to)
+        walked()
+      }
+    })
     return () => {
-      walk.stop()
-      clearTimeout(stop)
-      setStopping(false)
+      crossing.stop()
+      setWalk(null)
     }
   }, [phase, walked, x])
 
-  const walking = (phase === 'entering' && !stopping) || phase === 'leaving'
-  const state: AvatarState = walking
+  const state: AvatarState = walk
     ? 'walking'
     : phase === 'reminding'
       ? habit.animation
@@ -55,6 +55,7 @@ export default function Companion({ visit }: { visit: Visit }) {
         state={state}
         modelSource="bundled"
         avatarChoice="girl"
+        walk={walk}
         walkingDirection={phase === 'leaving' ? 'right' : 'left'}
         onReady={ready}
       />

@@ -149,9 +149,14 @@ export function createAvatarWindow(): BrowserWindow {
     if (avatarWindow && getSettings().alwaysOnTop) {
       applyAlwaysOnTop(avatarWindow, true)
     }
+    avatarWindow?.webContents.setBackgroundThrottling(false)
   })
 
-  avatarWindow.on('hide', () => stopEffect())
+  avatarWindow.on('hide', () => {
+    stopEffect()
+    // Nobody sees a hidden avatar, so it stops drawing until it is shown again.
+    avatarWindow?.webContents.setBackgroundThrottling(true)
+  })
 
   avatarWindow.on('blur', () => {
     if (avatarWindow && avatarWindow.isVisible() && getSettings().alwaysOnTop) {
@@ -399,7 +404,7 @@ export function onAnotherScreen(rect: Electron.Rectangle, others: Pick<Electron.
 function walkFor(distance: number, windowHeight: number): WalkMotion {
   const { modelSource, avatarChoice } = getSettings()
   const speed = modelSource === 'bundled' ? getAvatarDefinition(avatarChoice).walkSpeed : 2
-  return planWalk(distance, speed, windowHeight)
+  return { ...planWalk(distance, speed, windowHeight), startsAt: Date.now() }
 }
 
 export async function showReminderAtEdge(

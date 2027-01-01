@@ -276,6 +276,8 @@ export interface WalkMotion {
   /** In screen pixels. */
   distance: number
   durationMs: number
+  /** When the window sets off, as Date.now(). */
+  startsAt?: number
 }
 
 export interface ShiftPunch {
