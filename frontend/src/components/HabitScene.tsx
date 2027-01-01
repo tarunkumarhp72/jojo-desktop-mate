@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion, useAnimationFrame, useMotionValue } from 'motion/react'
 import { AvatarStage } from '@avatar/Stage'
+import type { ActiveWalk } from '@avatar/../useAvatarEngine'
+import { walkedShare } from '@shared/gait'
 import type { AvatarState } from '@shared/types'
-import { RAMP_SECONDS, SCENE_METRES, WALK_METRES_PER_SECOND } from '@/walk'
+import { walkOnAndOn } from '@/walk'
 
 const MARK_GAP = 88
 
@@ -10,10 +12,10 @@ const MARK_GAP = 88
 export default function HabitScene({ state, still }: { state: AvatarState; still: ReactNode }) {
   const canvas = useRef<HTMLDivElement>(null)
   const ground = useMotionValue(0)
-  const pace = useRef(0)
   const [ready, setReady] = useState(false)
   const [height, setHeight] = useState(0)
   const walking = ready && state === 'walking'
+  const [walk, setWalk] = useState<ActiveWalk | null>(null)
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height))
@@ -21,13 +23,13 @@ export default function HabitScene({ state, still }: { state: AvatarState; still
     return () => observer.disconnect()
   }, [])
 
-  useAnimationFrame((_, delta) => {
-    const seconds = Math.min(delta, 50) / 1000
-    const step = seconds / RAMP_SECONDS
-    pace.current = Math.min(1, Math.max(0, pace.current + (walking ? step : -step)))
-    if (!pace.current) return
-    const speed = (height / SCENE_METRES) * WALK_METRES_PER_SECOND
-    ground.set((ground.get() + speed * pace.current * seconds) % MARK_GAP)
+  useEffect(() => {
+    setWalk(walking && height ? { ...walkOnAndOn(height), startedAt: performance.now() } : null)
+  }, [walking, height])
+
+  // The ground and her legs follow the same clock.
+  useAnimationFrame(() => {
+    if (walk) ground.set((walk.distance * walkedShare(performance.now() - walk.startedAt, walk)) % MARK_GAP)
   })
 
   return (
@@ -45,7 +47,8 @@ export default function HabitScene({ state, still }: { state: AvatarState; still
       {!ready && still}
       <div ref={canvas} className="pointer-events-none absolute inset-x-0 -bottom-[3%] h-[84%] sm:h-[90%]">
         <AvatarStage
-          state={state}
+          state={state === 'walking' && !walk ? 'idle' : state}
+          walk={walk}
           modelSource="bundled"
           avatarChoice="girl"
           subtleMotion={false}

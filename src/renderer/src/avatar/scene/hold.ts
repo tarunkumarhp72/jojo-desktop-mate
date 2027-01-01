@@ -113,23 +113,23 @@ function rollGrip(hand: Hand, up: THREE.Vector3, weight: number): void {
   rollHand(hand, () => gripOf(hand).axis, up, weight)
 }
 
+/** Turn a bone about `along` until `current` points along `goal`. */
+function turnAbout(bone: THREE.Bone, along: THREE.Vector3, current: THREE.Vector3, goal: THREE.Vector3, weight: number): void {
+  const flat = (vector: THREE.Vector3): THREE.Vector3 => vector.clone().addScaledVector(along, -vector.dot(along)).normalize()
+  const [now, want] = [flat(current), flat(goal)]
+  const angle = Math.atan2(now.clone().cross(want).dot(along), now.dot(want))
+  const turn = new THREE.Quaternion().setFromAxisAngle(along, angle * weight)
+  const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion())
+  bone.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent))
+  bone.updateMatrixWorld(true)
+}
+
 /** Turn the forearm and the hand about the forearm until `current` points along `goal`. */
 function rollHand(hand: Hand, current: () => THREE.Vector3, goal: THREE.Vector3, weight: number): void {
   const along = at(hand.hand).sub(at(hand.fore)).normalize()
-  const flat = (vector: THREE.Vector3): THREE.Vector3 => vector.clone().addScaledVector(along, -vector.dot(along)).normalize()
   // Half in the forearm, as in a real arm, then what is left in the wrist.
-  for (const [bone, share] of [
-    [hand.fore, 0.5],
-    [hand.hand, 1]
-  ] as const) {
-    const now = flat(current())
-    const want = flat(goal)
-    const angle = Math.atan2(now.clone().cross(want).dot(along), now.dot(want))
-    const turn = new THREE.Quaternion().setFromAxisAngle(along, angle * share * weight)
-    const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion())
-    bone.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent))
-    bone.updateMatrixWorld(true)
-  }
+  turnAbout(hand.fore, along, current(), goal, 0.5 * weight)
+  turnAbout(hand.hand, along, current(), goal, weight)
 }
 
 function closeFist({ closed }: Hand, weight: number): void {
@@ -245,11 +245,87 @@ function reach({ side, arm, fore, hand }: Hand, target: THREE.Vector3, facing: T
   aim(fore, hand, target.clone().sub(at(fore)).normalize(), weight)
 }
 
-/** Move the right hand by `by` without turning it, bending the arm the way it already bends. */
-export function nudgeHand({ right }: Hands, by: THREE.Vector3, weight: number): void {
+/** A head too big for the clips, which were made for a smaller one. Points are in the head's own frame. */
+export interface BigHead {
+  bone: THREE.Bone
+  /** In front of the hair above the eyes. */
+  brow: THREE.Vector3
+  lips: THREE.Vector3
+  centre: THREE.Vector3
+  /** Half the width and half the height, in metres. */
+  half: { x: number; y: number }
+}
+
+/** Call in the rest pose. */
+export function measureHead(bone: THREE.Bone, points: THREE.Vector3[]): BigHead {
+  const base = at(bone)
+  const height = Math.max(...points.map((point) => point.y)) - base.y
+  const front = (share: number, band: number): THREE.Vector3 => {
+    const y = base.y + height * share
+    const near = points.filter((point) => Math.abs(point.y - y) < height * band)
+    return bone.worldToLocal(new THREE.Vector3(base.x, y, Math.max(...near.map((point) => point.z))))
+  }
+  const wide = points.map((point) => Math.abs(point.x - base.x)).sort((a, b) => a - b)
+  return {
+    bone,
+    brow: front(0.6, 0.12),
+    lips: front(0.15, 0.06),
+    centre: bone.worldToLocal(new THREE.Vector3(base.x, base.y + height / 2, base.z)),
+    half: { x: wide[Math.floor(wide.length * 0.97)], y: height / 2 }
+  }
+}
+
+/** Hands on their way up go round a big head, not through it. */
+export function clearHead(hands: Hands, model: THREE.Object3D, head: BigHead, weight: number): void {
   if (weight <= 0.001) return
-  const [shoulder, elbow, wrist] = [at(right.arm), at(right.fore), at(right.hand)]
-  const held = right.hand.getWorldQuaternion(new THREE.Quaternion())
+  const out = new THREE.Vector3(1, 0, 0).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion()))
+  const centre = head.bone.localToWorld(head.centre.clone())
+  for (const hand of [hands.left, hands.right]) {
+    const knuckle = hand.middle ?? hand.index
+    if (!knuckle) continue
+    const side = hand.side === 'Left' ? 1 : -1
+    const from = at(hand.hand).lerp(at(knuckle), 0.5).sub(centre)
+    const room = head.half.x + at(hand.hand).distanceTo(at(knuckle)) * 0.9
+    const beside = 1 - THREE.MathUtils.smoothstep(Math.abs(from.y), head.half.y, head.half.y * 1.6)
+    const short = Math.max(0, room - from.dot(out) * side)
+    nudgeHand(hand, out.clone().multiplyScalar(side * short), beside * weight)
+  }
+}
+
+/** The eye-break clip was made for a smaller head: bring its raised hand from behind a big one to the brow. */
+export function shadeEyes({ right }: Hands, model: THREE.Object3D, { bone: head, brow }: BigHead, weight: number): void {
+  const knuckle = right.middle ?? right.index
+  if (weight <= 0.001 || !knuckle) return
+  const arm = at(right.arm).distanceTo(at(right.fore)) + at(right.fore).distanceTo(at(right.hand))
+  // Comes and goes with the clip's own raise.
+  const share = weight * THREE.MathUtils.smoothstep((at(right.hand).y - at(right.arm).y) / arm, -0.15, 0.3)
+  if (share <= 0.001) return
+  const facing = model.getWorldQuaternion(new THREE.Quaternion())
+  const towards = (x: number, y: number, z: number): THREE.Vector3 =>
+    new THREE.Vector3(x, y, z).normalize().applyQuaternion(facing)
+  const along = towards(1, 0.1, 0.12)
+  const palm = at(right.hand).distanceTo(at(knuckle))
+  const wrist = head.localToWorld(brow.clone()).addScaledVector(towards(0, 0, 1), palm * 0.9).addScaledVector(along, -palm * 1.7)
+  reach(right, wrist, facing, share)
+  aim(right.hand, knuckle, along, share)
+  const facesNow = right.palm.clone().applyQuaternion(right.hand.getWorldQuaternion(new THREE.Quaternion()))
+  turnAbout(right.hand, along, facesNow, towards(0, -1, -0.2), share)
+  for (const { bone, turn } of right.flat) bone.quaternion.slerp(turn, share * 0.85)
+}
+
+/** Turn a hand at the wrist, by the turn that takes `from` to `to`. */
+export function turnHand({ hand }: Hand, from: THREE.Vector3, to: THREE.Vector3, weight: number): void {
+  const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, to), weight)
+  const parent = hand.parent!.getWorldQuaternion(new THREE.Quaternion())
+  hand.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent))
+  hand.updateMatrixWorld(true)
+}
+
+/** Move a hand by `by` without turning it, bending the arm the way it already bends. */
+export function nudgeHand(hand: Hand, by: THREE.Vector3, weight: number): void {
+  if (weight <= 0.001) return
+  const [shoulder, elbow, wrist] = [at(hand.arm), at(hand.fore), at(hand.hand)]
+  const held = hand.hand.getWorldQuaternion(new THREE.Quaternion())
   const target = wrist.clone().addScaledVector(by, weight)
   const [upper, lower] = [shoulder.distanceTo(elbow), elbow.distanceTo(wrist)]
   const line = target.clone().sub(shoulder)
@@ -258,11 +334,11 @@ export function nudgeHand({ right }: Hands, by: THREE.Vector3, weight: number): 
   const out = elbow.clone().sub(shoulder)
   out.addScaledVector(line, -out.dot(line)).normalize()
   const cos = THREE.MathUtils.clamp((upper ** 2 + distance ** 2 - lower ** 2) / (2 * upper * distance), -1, 1)
-  aim(right.arm, right.fore, line.clone().multiplyScalar(cos).addScaledVector(out, Math.sqrt(1 - cos * cos)), 1)
-  aim(right.fore, right.hand, target.clone().sub(at(right.fore)).normalize(), 1)
-  const parent = right.hand.parent!.getWorldQuaternion(new THREE.Quaternion())
-  right.hand.quaternion.copy(parent.invert().multiply(held))
-  right.hand.updateMatrixWorld(true)
+  aim(hand.arm, hand.fore, line.clone().multiplyScalar(cos).addScaledVector(out, Math.sqrt(1 - cos * cos)), 1)
+  aim(hand.fore, hand.hand, target.clone().sub(at(hand.fore)).normalize(), 1)
+  const parent = hand.hand.parent!.getWorldQuaternion(new THREE.Quaternion())
+  hand.hand.quaternion.copy(parent.invert().multiply(held))
+  hand.hand.updateMatrixWorld(true)
 }
 
 /** Both hands on the drum, beating a bhangra rhythm. `drum` lies along its own y axis. */

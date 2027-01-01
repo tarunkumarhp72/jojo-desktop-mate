@@ -32,3 +32,6 @@ textures. Do this after rebuilding one; the scripts read uncompressed files:
 ```sh
 npx @gltf-transform/cli@4 meshopt in.glb out.glb --level high
 ```
+
+Keep textures at 2048 px for a body and 1024 px for clothes and hair. A 4096 px picture takes 90 MB of
+graphics memory and looks the same: the avatar is at most about 1000 pixels tall.

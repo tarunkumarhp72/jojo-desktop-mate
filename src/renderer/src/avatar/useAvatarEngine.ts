@@ -244,7 +244,9 @@ export function useAvatarEngine(): AvatarEngine {
     const offMotion = bridge.avatar.onMotion((payload) => {
       if (payload.direction) setWalkingDirection(payload.direction)
       setSanta(Boolean(payload.santa))
-      setWalk(payload.walk ? { ...payload.walk, startedAt: performance.now() } : null)
+      // The message can arrive late while the page wakes up; the window is already moving.
+      const late = payload.walk?.startsAt ? Date.now() - payload.walk.startsAt : 0
+      setWalk(payload.walk ? { ...payload.walk, startedAt: performance.now() - late } : null)
       setTravelling(payload.phase === 'enter' || payload.phase === 'exit' ? payload.phase : null)
       if (payload.phase === 'enter' || payload.phase === 'hidden') setGoingHome(Boolean(payload.goingHome))
       if (payload.phase === 'enter') {
